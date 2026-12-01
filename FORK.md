@@ -1,8 +1,8 @@
 # Maintenance fork
 
-Upstream: [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market), pinned at `8747e073` (`1.80.0`). This fork retains the upstream market behavior and online catalog.
+Upstream: [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market), pinned at `18004a19` (`1.82.0`). This fork retains the upstream market behavior and online catalog.
 
-The supported test target is the declared Windows source-Web host DSH `0.2.2-rc.1`; the package declaration limits this maintenance build to that host. This is a test-scope declaration, not a claim that other upstream hosts fail. No older-host or cross-platform compatibility matrix is maintained here.
+The supported test target is the declared Windows source-Web host DSH `0.2.3-alpha.3`; the package declaration also accepts its previously supported host. This is a test-scope declaration, not a claim that other upstream hosts fail. No older-host or cross-platform compatibility matrix is maintained here.
 
 Git and npm packages include both Host `lib/` and browser `client/client.js`. `prepare` uses these shipped artifacts when all declared Host and Client exports exist; a source checkout missing an exported artifact runs the existing build. `prepack` uses the same artifact check before package preflight. Developers rebuild changed source explicitly with `npm run build`. The upstream catalog remains authoritative. `DSHM_REGISTRY_URL` can select a dedicated test catalog for isolated acceptance; it replaces the upstream catalog and is not set by this fork.
 
@@ -21,7 +21,7 @@ Git and npm packages include both Host `lib/` and browser `client/client.js`. `p
 - `1.70.2-fork.1`: declare the tested DSH host and fork source while retaining the upstream market and theme lifecycle behavior. Commit Host artifacts so fixed Git installs can use the same package outputs as npm.
 - 本 fork 只声明当前 Windows 源码 Web 受测环境，保留上游目录和皮肤管理行为；不自动安装或启用其他皮肤。
 
-The current verification target is Core `54931fbd25050ef036e44b1daec931da2bfe7b39` / `0.2.2-rc.1`. This source release does not add the market to an existing environment.
+The current verification target is Core `0253d4c0c893c090a8efbb008c078923de13c12b` / `0.2.3-alpha.3`. This source release does not add the market to an existing environment.
 
 ## Validation
 
