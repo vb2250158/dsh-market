@@ -13,7 +13,7 @@ import { findDshInstallDir } from './dsh-install.ts'
 import { classifyPnpmFailure, HOST_NAMESPACE_RE, isTransientPnpmFailure } from './pnpm-compat.ts'
 import { conflictingEntryIds, dropFromManifest, hasDshManifest, hasLoadableEntry, mergeDuplicateReleaseAgeExcludes, pluginSubdirs, profileDir, readGitResolutionCommit, readInstalled, readInstalledVersion, readLockCommits, readManifestDeps, readProfileBundles, dropUnparseableBuildKeys } from './profile.ts'
 import { logEvent } from './log.ts'
-import { clearReleaseBlockers, parseReleaseAgeBlockers, recordReleaseBlockers } from './release-blockers.ts'
+import { clearReleaseBlockers, headlineBlocker, inferDriftedReleaseBlockers, parseReleaseAgeBlockers, recordReleaseBlockers, type LearnedReleaseBlocker, type ReleaseBlocker } from './release-blockers.ts'
 import { registryNameOf } from './official-desktop.ts'
 import { hostedRepoKey, NPM_NAME_RE } from './sources.ts'
 import { cleanOrphanedIgnored, cleanOrphanedStore } from './store.ts'
@@ -144,6 +144,7 @@ export async function withHoistRecovery(
   const repairProfilePolicy = options.preserveProfilePolicy !== true
   /** The option a recovery step needed and this host does not accept (#732). */
   let unavailableOption: string | null = null
+  let ageHeldByPolicy = false
   // Before the FIRST run, not after a failure: the shadowed duplicate rule
   // (#732) hurts pnpm while it RESOLVES the dependency graph, so merging it
   // first is what keeps the command from failing at all — and it costs one
@@ -218,6 +219,9 @@ export async function withHoistRecovery(
       } else if (options.releaseAgeBypass === false || options.preserveProfilePolicy === true) {
         // Fresh installs (#594) and mature updates/recovery (#991) never
         // bypass age enforcement. Preserve the native failure and policy.
+        // The classifier's text still says the market retried, and here it
+        // did not: the note below takes that sentence back (#1323).
+        ageHeldByPolicy = true
       } else if (!marketFlags) {
         unavailableOption = RELEASE_AGE_OVERRIDE
       } else if (pluginArgs.includes(RELEASE_AGE_OVERRIDE)) {
@@ -261,7 +265,7 @@ export async function withHoistRecovery(
       logEvent('warn', 'install', `pnpm was momentarily refused on a profile file (antivirus or indexer) — retrying the same command once (#786)`)
       result = await run(profile, pluginArgs)
     } else if (failure?.code === 'transient-network'
-      && (pluginArgs[0] === 'add' || pluginArgs[0] === 'remove')
+      && (pluginArgs[0] === 'add' || pluginArgs[0] === 'remove' || pluginArgs[0] === 'update')
     ) {
       // #83: pnpm replays the whole tree, so any existing dependency's
       // momentary network hiccup fails the run — and a plain retry succeeds.
@@ -360,7 +364,8 @@ export async function withHoistRecovery(
       }
     }
   }
-  if (unavailableOption !== null && !ok(result) && !result.cancelled) {
+  const learned = await learnReleaseBlockers(profile, profileDirectory, pluginArgs, result, bypassed)
+  if ((unavailableOption !== null || ageHeldByPolicy) && !ok(result) && !result.cancelled) {
     // #732: this step was skipped because the host runs pnpm itself and takes
     // no options from us — but the classified message above says the market
     // retried. Say that it did not, or the user reads a retry that never
@@ -376,7 +381,9 @@ export async function withHoistRecovery(
     // appended above and is false on this host, and the client prefers
     // body.error / that classified half over a note tacked on afterwards.
     let note: string
-    if (unavailableOption === RELEASE_AGE_OVERRIDE) {
+    if (unavailableOption === RELEASE_AGE_OVERRIDE || ageHeldByPolicy) {
+      const noRetryZh = ageHeldByPolicy ? '市场不会为这类改动临时放行新版本等待期，所以这里没有自动重试' : '官方桌面端不接受临时放行，所以这里没有自动重试'
+      const noRetryEn = ageHeldByPolicy ? 'the market does not lift the fresh-release wait for this kind of change, so no automatic retry happens here' : 'The official desktop app takes no one-shot bypass, so no automatic retry happens here'
       const classified = classifyPnpmFailure(`${result.stderr}\n${result.stdout}`, result.exitCode)
       if (classified?.code === 'release-age-violation') {
         const cut = result.stderr.lastIndexOf(classified.message)
@@ -386,9 +393,9 @@ export async function withHoistRecovery(
       }
       const windowMs = readMinimumReleaseAgeMs(profile, profileDirectory)
       const captured = `${result.stderr}\n${result.stdout}`
-      const remaining = windowMs === null
-        ? null
-        : remainingReleaseAgeWait(captured, Date.now(), windowMs)
+      const inferredBlocker = learned?.inferredFromDrift === true ? learned.blocker : null
+      const remaining = (windowMs === null ? null : remainingReleaseAgeWait(captured, Date.now(), windowMs))
+        ?? (inferredBlocker?.readyAt != null ? Math.max(0, Date.parse(inferredBlocker.readyAt) - Date.now()) : null)
       const wait = remaining === null ? { zh: '', en: '' } : formatRemainingReleaseAgeWait(remaining)
       // #944: pnpm verifies the WHOLE lockfile, so the entry it refuses need
       // not be the one this command asked for. When it names a different
@@ -402,9 +409,11 @@ export async function withHoistRecovery(
       const targetName = registryNameOf(target) ?? target
       const refused = refusedReleaseAgePackage(captured)
       if (refused !== null && targetName !== '' && refused.name !== targetName) {
-        note = `拦住你的是 ${refused.name}@${refused.version}，不是你要装的这个插件：pnpm 在改动前校验整个 lockfile，而这个版本还在本机的新版本等待期内（#944）。官方桌面端不接受临时放行，所以这里没有自动重试。**等 ${refused.name}@${refused.version} 过了等待期再更新一次即可**${wait.zh}；想现在就装，在 profile 的 pnpm-workspace.yaml 里 minimumReleaseAgeExclude 中**这个名字的那一行**（没有就新增一行）追加 \` || ${refused.version}\`——带引号的行要加在引号里面。不要另开一行同名规则：pnpm 只读第一条（#883）。 / What is holding you is ${refused.name}@${refused.version}, not the plugin you asked to install: pnpm verifies the whole lockfile before any change, and that version is still inside this machine's fresh-release wait (#944). The official desktop app takes no one-shot bypass, so no automatic retry happens here. **Update again once ${refused.name}@${refused.version} is past the wait**${wait.en}; to install right now, append \` || ${refused.version}\` to the row for \`${refused.name}\` under minimumReleaseAgeExclude in the profile's pnpm-workspace.yaml — inside the quotes when the row is quoted, and in a new row only if none exists. Do not add a second row for the same name: pnpm reads only the first (#883).`
+        note = `拦住你的是 ${refused.name}@${refused.version}，不是你要装的这个插件：pnpm 在改动前校验整个 lockfile，而这个版本还在本机的新版本等待期内（#944）。${noRetryZh}。**等 ${refused.name}@${refused.version} 过了等待期再更新一次即可**${wait.zh}；想现在就装，在 profile 的 pnpm-workspace.yaml 里 minimumReleaseAgeExclude 中**这个名字的那一行**（没有就新增一行）追加 \` || ${refused.version}\`——带引号的行要加在引号里面。不要另开一行同名规则：pnpm 只读第一条（#883）。 / What is holding you is ${refused.name}@${refused.version}, not the plugin you asked to install: pnpm verifies the whole lockfile before any change, and that version is still inside this machine's fresh-release wait (#944). ${noRetryEn}. **Update again once ${refused.name}@${refused.version} is past the wait**${wait.en}; to install right now, append \` || ${refused.version}\` to the row for \`${refused.name}\` under minimumReleaseAgeExclude in the profile's pnpm-workspace.yaml — inside the quotes when the row is quoted, and in a new row only if none exists. Do not add a second row for the same name: pnpm reads only the first (#883).`
+      } else if (refused === null && inferredBlocker !== null && targetName !== '' && inferredBlocker.name !== targetName) {
+        note = `拦住你的是 ${inferredBlocker.name}@${inferredBlocker.version}，不是你要装的这个插件：profile 的 package.json 与 pnpm-lock.yaml 不一致，pnpm 重新解析该版本时命中了本机的新版本等待期（#1323）。${noRetryZh}。**等 ${inferredBlocker.name}@${inferredBlocker.version} 过了等待期再更新一次即可**${wait.zh}；也可以先把 package.json 改回与 pnpm-lock.yaml 一致，或在 pnpm-workspace.yaml 的 minimumReleaseAgeExclude 中为它添加临时豁免。 / What is holding you is ${inferredBlocker.name}@${inferredBlocker.version}, not the plugin you asked to install: package.json drifted from pnpm-lock.yaml in this profile, and re-resolving that version tripped this machine's fresh-release wait (#1323). ${noRetryEn}. **Update again once ${inferredBlocker.name}@${inferredBlocker.version} is past the wait**${wait.en}; or align package.json back with pnpm-lock.yaml, or add a temporary minimumReleaseAgeExclude entry in pnpm-workspace.yaml.`
       } else {
-        note = `这个插件的新版本比本机的新版本等待期还新，所以现在装不了（改别的插件也会被拦住）。官方桌面端不接受临时放行，所以这里没有自动重试。**等这个版本过了等待期再更新一次即可**${wait.zh}。过了等待期后再在市场点一次更新。 / The plugin's new version is younger than this machine's fresh-release wait, so the install was refused (a change to another plugin too). The official desktop app takes no one-shot bypass, so no automatic retry happens here. **Update again once the version is past the wait**${wait.en}. Try the market update again after the wait.`
+        note = `这个插件的新版本比本机的新版本等待期还新，所以现在装不了（改别的插件也会被拦住）。${noRetryZh}。**等这个版本过了等待期再更新一次即可**${wait.zh}。过了等待期后再在市场点一次更新。 / The plugin's new version is younger than this machine's fresh-release wait, so the install was refused (a change to another plugin too). ${noRetryEn}. **Update again once the version is past the wait**${wait.en}. Try the market update again after the wait.`
       }
     } else {
       note = `这台宿主（官方桌面端）自己执行安装，不接受市场附加的 pnpm 参数（${unavailableOption}），所以这一步没有自动重试。 / This host (the official desktop app) runs the install itself and takes no pnpm options from the market (${unavailableOption}), so that automatic retry could not be attempted.`
@@ -425,7 +434,6 @@ export async function withHoistRecovery(
       logEvent('warn', 'install', `could not merge minimumReleaseAgeExclude after success (#883, #878): ${String(error)}`)
     }
   }
-  learnReleaseBlockers(profile, profileDirectory, pluginArgs, result, bypassed)
   // After every mutation — success, failure, and cancel. Garbage lands in
   // `.ignored` on the NEXT pnpm run, so a success-only hook would miss the
   // run that just moved it there (#974). Must not fail the user's command.
@@ -440,33 +448,44 @@ export async function withHoistRecovery(
 }
 
 /**
- * Keep what the last run taught about the profile's young lockfile entries
- * (#1252): a refusal names them, a success without the bypass proves there
- * are none. Must never fail the user's command.
+ * Keep what the last run taught about the profile's young lockfile or drifted
+ * manifest entries (#1252, #1323): a refusal names them (or infers them from
+ * manifest/lockfile drift when pnpm's unhandled policy violation prints none),
+ * and a success without the bypass proves there are none. Must never fail the
+ * user's command.
  */
-function learnReleaseBlockers(
+async function learnReleaseBlockers(
   profile: string,
   profileDirectory: string | undefined,
   pluginArgs: readonly string[],
   result: InstallResult,
   bypassed: boolean,
-): void {
+): Promise<{ blocker: ReleaseBlocker | null; inferredFromDrift: boolean } | null> {
   try {
     const verb = pluginArgs.find(argument => !argument.startsWith('-'))
     const mutates = verb === 'add' || verb === 'remove' || verb === 'install' || verb === 'update'
-    if (!mutates || result.cancelled) return
+    if (!mutates || result.cancelled) return null
     const dir = profileDir(profile, profileDirectory)
     if (result.exitCode === 0 && !result.timedOut) {
       if (!bypassed) clearReleaseBlockers(dir)
-      return
+      return null
     }
     const output = `${result.stderr}\n${result.stdout}`
-    if (classifyPnpmFailure(output, result.exitCode, { profileDirectory })?.code !== 'release-age-violation') return
-    const blockers = parseReleaseAgeBlockers(output, readMinimumReleaseAgeMs(profile, profileDirectory))
-    if (blockers.length === 0) return
+    if (classifyPnpmFailure(output, result.exitCode, { profileDirectory })?.code !== 'release-age-violation') return null
+    const windowMs = readMinimumReleaseAgeMs(profile, profileDirectory)
+    let blockers: LearnedReleaseBlocker[] = parseReleaseAgeBlockers(output, windowMs)
+    let inferredFromDrift = false
+    if (blockers.length === 0 && output.includes('ERR_PNPM_RESOLUTION_POLICY_VIOLATIONS_UNHANDLED')) {
+      blockers = await inferDriftedReleaseBlockers(dir, windowMs)
+      inferredFromDrift = blockers.length > 0
+    }
+    if (blockers.length === 0) return null
     recordReleaseBlockers(dir, blockers)
-    logEvent('warn', 'install', `the profile's lockfile holds ${blockers.length} release(s) still inside the safety wait (${blockers.slice(0, 3).map(blocker => `${blocker.name}@${blocker.version}${blocker.readyAt === null ? ' (end unknown)' : ` until ${blocker.readyAt}`}`).join(', ')}) — updates are held until then (#1252)`)
+    const source = inferredFromDrift ? 'drifted manifest entries hold' : "the profile's lockfile holds"
+    logEvent('warn', 'install', `${source} ${blockers.length} release(s) still inside the safety wait (${blockers.slice(0, 3).map(blocker => `${blocker.name}@${blocker.version}${blocker.readyAt === null ? ' (end unknown)' : ` until ${blocker.readyAt}`}`).join(', ')}) — updates are held until then (${inferredFromDrift ? '#1323' : '#1252'})`)
+    return { blocker: headlineBlocker(blockers), inferredFromDrift }
   } catch { /* bookkeeping must never fail the install */ }
+  return null
 }
 
 /**

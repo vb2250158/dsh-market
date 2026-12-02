@@ -8,7 +8,7 @@
  * same-origin POSTs and only sources present in the curated registry.
  */
 
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -22,12 +22,12 @@ import { CatalogLoadError, forgetCatalog, loadRegistry, pluginCategories, type R
 import {
   catalogConfig, entryAllowed, MAX_USER_CATALOGS, parseCatalogInput, probeCatalog, setUserCatalogs, userCatalogId, type SourceInfo,
 } from './catalogs.ts'
-import { clientPolicy, getPolicy, pinnedVersion } from './policy.ts'
+import { clientPolicy, getPolicy, pinnedVersion, type Policy } from './policy.ts'
 import { setNpmrcProfileDir } from './npmrc.ts'
 import { BundleError, extractBundle, isInsideOfflineRoot, MAX_BUNDLE_BYTES, type ExtractedBundle } from './offline.ts'
 import { settingsNamespaceState } from './settings.ts'
 import {
-  buildEnvFromUnknown, cleanHotDir, forgetInstalled, hotMount, hotMountFailure, hotUnmount, listHotMounts, listLiveHotMounts, resetHotState,
+  buildEnvFromUnknown, cleanHotDir, forgetInstalled, hotMount, hotMountFailure, hotUnmount, isLiveFiber, listHotMounts, listLiveHotMounts, resetHotState,
   MAX_BLOCKED, MAX_BLOCKED_NAME, MAX_FAVORITES, MAX_NOTE, MAX_UPDATE_EXEMPT,
   mountClientOnlyDeps, purgeMarketState, readMarketState, recordInstalled, recordUpdated, writeMarketState,
   type BrokenReason, type MarketState,
@@ -40,7 +40,7 @@ import { marketFetch } from './net.ts'
 import { catalogReleaseSourceOf, publishedReleaseUpdate, type CatalogReleaseSource } from './release-updates.ts'
 import { diagnosePackageManifests } from './diagnostics.ts'
 import {
-  BOOT_ID, cancelActive, probePnpm, progress, provisionPnpm, runDshPlugin, setBuildEnvSource, TARGET_RE,
+  BOOT_ID, acceptsManagedAddTarget, cancelActive, probePnpm, progress, provisionPnpm, runDshPlugin, setBuildEnvSource,
   type InstallResult, type PluginCommandRuntime,
 } from './dsh-cli.ts'
 import { packageOfEntryName } from './entry-identity.ts'
@@ -49,7 +49,7 @@ import {
   hasUnsettledPackageRun, loadHostProfileLock, PendingCheckoutLinks, withIdleProfile,
   type CheckoutRecoveryEntry, type CheckoutRecoveryStatus, type PendingCheckoutLink,
 } from './pending-checkout-links.ts'
-import { addProfileBundle, bundleExpressionRowIds, bundleOptOutRowIds, bundlePatchInsertedIds, bundlesDroppedFromProfile, declareProfileDependency, dropFromManifest, dropReleaseAgeExcludes, generationManagedNames, hasLoadableEntry, holdsNativeAddon, INBOX_BUNDLES, isDshProfileName, profileDir, readDependencyOwners, readGitResolutionCommit, readInstalled, readInstalledManifest, readInstalledPackageName, readInstalledRepoEvidence, readInstalledVersion, readLockCommits, readProfileBundles, readProfileManifestSnapshot, removeProfileBundle, parsePatchRows, restoreProfileManifest, restoreRemovedProfileBundle, setAllowBuilds, shippedInsertedRowIds, type ProfileManifestSnapshot } from './profile.ts'
+import { addProfileBundle, bundleExpressionRowIds, bundleGroupGateRowIds, bundleOptOutRowIds, bundlePatchInsertedIds, bundlesDroppedFromProfile, declareProfileDependency, dropFromManifest, dropReleaseAgeExcludes, generationManagedNames, hasLoadableEntry, holdsNativeAddon, INBOX_BUNDLES, isDshProfileName, profileDir, readDependencyOwners, readGitResolutionCommit, readInstalled, readInstalledManifest, readInstalledPackageName, readInstalledRepoEvidence, readInstalledVersion, readLockCommits, readProfileBundles, readProfileManifestSnapshot, removeProfileBundle, parsePatchRows, restoreProfileManifest, restoreRemovedProfileBundle, setAllowBuilds, shippedInsertedRowIds, type ProfileManifestSnapshot } from './profile.ts'
 import { assessProfile, classifyPeer, introducedDuplicateNames, introducedRisks, type CompatibilityRisk } from './compatibility.ts'
 import { runningAgentIds, type AgentsLookup } from './agents.ts'
 import { DrainCoordinator, DrainNoop, DrainRefusal, type DrainExecutionResult, type DrainIntent, type DrainMutationGate } from './drain.ts'
@@ -62,7 +62,7 @@ import { createProfileSnapshot, DEFAULT_MAX_SNAPSHOTS, deleteSnapshot, listSnaps
 import { readHostRecoveryView, restoreHostRecoveryBackup } from './host-recovery.ts'
 import type { StartupRepairSnapshot } from './startup-repair-report.ts'
 import { trialValidate } from './trial.ts'
-import { catalogRepoKey, findCatalogEntryForLocal, findInstalledAlias, gitCommitOfTarget, githubCommitOfTarget, githubTargetAtCommit, gitAllowBuildsKey, gitRefOfTarget, gitTargetAtCommit, gitUpdateTarget, hostedRepoKey, lookupRepoFromUrl, pinnedAllowBuildsKeys, installTargetFor, isGenerationLink, isLocalSpec, NPM_NAME_RE, parseSourceUrl, repoOfTarget, restoreBlockedByWorkspace, restoreTargetForLocal, sourceFallbackFor, workspaceProtocolDeps } from './sources.ts'
+import { catalogRepoKey, findCatalogEntryForLocal, findInstalledAlias, gitCommitOfTarget, githubCommitOfTarget, githubShortcut, githubTargetAtCommit, gitAllowBuildsKey, gitRefOfTarget, gitTargetAtCommit, gitUpdateTarget, hostedRepoKey, lookupRepoFromUrl, pinnedAllowBuildsKeys, installTargetFor, isGenerationLink, isLocalSpec, NPM_NAME_RE, parseSourceUrl, repoOfTarget, restoreBlockedByWorkspace, restoreTargetForLocal, sourceFallbackFor, workspaceProtocolDeps } from './sources.ts'
 import { checkoutSourceExists, detachCheckoutLink, failureDetail, groupConflictsByOwner, installApplied, isHostPortCollision, isStaleUpdate, keepCheckoutDetached, parseIgnoredBuildEntries, parseIgnoredBuilds, parsePrepareKey, parsePrepareNotAllowed, pnpmBlockedByOpenFiles, pnpmNeverStarted, pnpmRefusedYoungRelease, recordedCheckoutLink, RELEASE_AGE_OVERRIDE, removeDanglingHostBridge, removeLeftoverProfileLink, restoreCheckoutLink, retargetCollections, updateApplied, validateAddedPlugins, withHoistRecovery, type DetachedCheckoutLink } from './install.ts'
 import { classifyPnpmFailure } from './pnpm-compat.ts'
 import { asChannel, CHANNELS, DIST_TAG, resolveChannel, type Channel } from './channels.ts'
@@ -112,6 +112,8 @@ const DISCOVERY_RETRY_MS = 30_000
 type DiscoveryVerdict = HostCompatibility & { retryAfterMs?: number; catalogChanged?: true }
 type DiscoveryPlugin = RegistryPlugin & { compatibilityRevision?: string }
 type DiscoveryCatalog = Omit<Registry, 'plugins'> & { plugins: DiscoveryPlugin[] }
+const CATALOG_PAGE_SIZE = 256
+const CATALOG_SNAPSHOT_TTL_MS = 10 * 60_000
 
 /** These revisions describe the server's catalog, independently of what its source includes. */
 const discoveryCatalogs = new WeakMap<Registry, {
@@ -215,6 +217,8 @@ export interface MarketConfig {
   profile: string
   /** Read the official Desktop profile's startup repair results. */
   startupRepair?: () => StartupRepairSnapshot
+  /** Dismiss one exhausted update in this profile by its journal record ID. */
+  dismissStartupRepair?: (name: string, repairId: string) => void
   /** Host-authoritative profile directory; ordinary DSH derives it from DSH_HOME. */
   profileDirectory?: string
   /** Installation-owned bundles live beside this host, outside the Desktop profile. */
@@ -621,6 +625,7 @@ export function mountMarketRoutes(
   hostActivation?: HostPluginActivation,
 ): () => Promise<void> {
   let disposed = false
+  const catalogSnapshots = new Map<string, { registry: DiscoveryCatalog; expiresAt: number }>()
   // An ordinary profile must resolve under DSH_HOME by the same rules as the
   // DSH CLI. A host-authoritative explicit directory (DSH Desktop) does not
   // derive a path from this display/profile name.
@@ -777,7 +782,7 @@ export function mountMarketRoutes(
    */
   const marketFlags = commands.acceptsMarketPnpmFlags !== false
   const supportsExactRollbackTarget = (target: string): boolean =>
-    commands.supportsExactRollbackTarget?.(target) ?? TARGET_RE.test(target)
+    commands.supportsExactRollbackTarget?.(target) ?? acceptsManagedAddTarget(target)
   // Point every plugin build/install spawn at the configured build
   // environment (#336). Read LIVE from `config.buildEnv` because the settings
   // wiring mutates that object when the operator edits the section at runtime;
@@ -1524,7 +1529,15 @@ export function mountMarketRoutes(
     const allOff = choices !== null && choices.ownOff.size === componentNames.size
     // Old market builds stored only a state flag and unmarked, standalone
     // rows. Keep their ON path for that otherwise indistinguishable format.
-    const userAllOff = allOff && !(wasDisabled && choices.legacyAllOff)
+    // A literal `disabled: true` on a `group: true` row the bundle gates with
+    // an expression (as dsh-mnemon ships) is never the user's choice on the
+    // plugins page, which toggles the components under the group and reports
+    // the group's literal "saved but overridden". An older market wrote it when it switched the package off, so it
+    // is residue to clean, and sending the user to the page that cannot help is
+    // the dead end #1305 reported.
+    const userPatchDisables = allOff ? readUserPatchState(userPatchPath).disables : []
+    const gateHeldShut = bundleGroupGateRowIds(packageDir).some(rowId => userPatchDisables.includes(rowId))
+    const userAllOff = allOff && !(wasDisabled && choices.legacyAllOff) && !gateHeldShut
     const initial: LayerSwitch = {
       ok: true, reason: undefined, patchRows: componentRows,
       patchWrite: null, carrierRows, isCarrier, bundleSwitch: { ok: true, reason: null },
@@ -1836,7 +1849,7 @@ export function mountMarketRoutes(
   function liveNames(): Set<string> {
     const live = new Set(listLiveHotMounts())
     for (const entry of host.loader.entries()) {
-      if (entry.fiber === undefined) continue
+      if (!isLiveFiber(entry.fiber)) continue
       if (entry.options.name !== undefined) {
         live.add(entry.options.name)
         // A SUBPATH entry is up, and its package is therefore up — but the
@@ -1890,7 +1903,7 @@ export function mountMarketRoutes(
       try {
         disabled = entry.disabled === true
       } catch { /* an expression that cannot be evaluated is not a switch */ }
-      return { disabled, live: entry.fiber !== undefined }
+      return { disabled, live: isLiveFiber(entry.fiber) }
     })
   }
 
@@ -2070,7 +2083,7 @@ export function mountMarketRoutes(
     | { kind: 'npm'; beforeVersion: string; lockfileBefore: ProfileLockfileSnapshot }
     // Any git-sourced install, GitHub or not (#632): the exact target is the
     // source pinned to the commit captured before the update.
-    | { kind: 'git'; target: string; beforeCommit: string; lockfileBefore: ProfileLockfileSnapshot; keepRepairedLock: boolean }
+    | { kind: 'git'; target: string; beforeCommit: string; beforeVersion: string | null; lockfileBefore: ProfileLockfileSnapshot; keepRepairedLock: boolean }
     | { kind: 'manifest' }
     | {
       kind: 'linked-checkout'
@@ -2221,6 +2234,7 @@ export function mountMarketRoutes(
     target: string,
     keepRepairedLock = false,
     preserveProfilePolicy = false,
+    expectedGitCommit?: string,
   ): Promise<{ ok: boolean; detail: string | null }> {
     restoreProfileManifest(config.profile, manifestBefore, activeProfileDir)
     const preparedLock = restoreProfileLockfile(lockfileBefore)
@@ -2241,6 +2255,8 @@ export function mountMarketRoutes(
     const add = await runPlugin(config.profile, marketFlags
       ? ['add', '--force', ...(preserveProfilePolicy ? [] : [RELEASE_AGE_OVERRIDE]), target]
       : ['add', target], preserveProfilePolicy)
+    // Read the resolution pnpm just wrote, before the saved lock replaces it.
+    const wrongCommit = expectedGitCommit !== undefined && gitIdentityCommit(target) !== expectedGitCommit
     // Exact recovery targets deliberately pin versions/commits. Keep the
     // user's durable range, tag, floating github shortcut, or release URL.
     restoreProfileManifest(config.profile, manifestBefore, activeProfileDir)
@@ -2248,7 +2264,7 @@ export function mountMarketRoutes(
     // version or pinned Git manifest) disagrees with a missing/stale lock,
     // keep the exact add's repaired OLD resolution. Floating sources instead
     // need their captured importer/lock bytes back.
-    if (!keepRepairedLock || add.exitCode !== 0 || add.timedOut || add.cancelled) {
+    if (wrongCommit || !keepRepairedLock || add.exitCode !== 0 || add.timedOut || add.cancelled) {
       const restoredLock = restoreProfileLockfile(lockfileBefore)
       finalLockError = restoredLock.detail
     }
@@ -2256,6 +2272,7 @@ export function mountMarketRoutes(
     if (add.exitCode !== 0 || add.timedOut || add.cancelled) {
       return { ok: false, detail: failureDetail(add) }
     }
+    if (wrongCommit) return { ok: false, detail: `the reinstall did not resolve to commit ${expectedGitCommit}` }
     if (!hasLoadableEntry(activeProfileDir, name)) {
       return { ok: false, detail: 'the previous source was reinstalled without a loadable entry' }
     }
@@ -2291,7 +2308,7 @@ export function mountMarketRoutes(
    */
   function gitIdentityCommit(spec: string): string | null {
     const fromGit = readGitResolutionCommit(config.profile, spec, activeProfileDir)
-    if (fromGit !== null) return fromGit
+    if (fromGit !== null || repoOfTarget(spec)?.includes('#path:/')) return fromGit
     const key = hostedRepoKey(spec)
     return key === null
       ? null
@@ -2339,6 +2356,7 @@ export function mountMarketRoutes(
     manifestBefore: ProfileManifestSnapshot,
     target: string,
     beforeCommit: string,
+    beforeVersion: string | null,
     lockfileBefore: ProfileLockfileSnapshot,
     keepRepairedLock: boolean,
     preserveProfilePolicy = false,
@@ -2351,13 +2369,10 @@ export function mountMarketRoutes(
     if (rollbackTarget === null) {
       return { ok: false, detail: 'the previous git target is invalid; nothing to roll back to' }
     }
-    const rollback = await rollbackExactTarget(name, manifestBefore, lockfileBefore, rollbackTarget, keepRepairedLock, preserveProfilePolicy)
+    const rollback = await rollbackExactTarget(name, manifestBefore, lockfileBefore, rollbackTarget, keepRepairedLock, preserveProfilePolicy, beforeCommit)
     if (!rollback.ok) return rollback
-    // What pnpm actually resolved, read back the way the identity was
-    // captured: the codeload tarball for GitHub, the git resolution otherwise.
-    const restoredCommit = gitIdentityCommit(rollbackTarget)
-    if (restoredCommit !== beforeCommit) {
-      return { ok: false, detail: `expected commit ${beforeCommit} after rollback, found ${restoredCommit ?? 'unknown'}` }
+    if (beforeVersion !== null && readInstalledVersion(config.profile, name, activeProfileDir) !== beforeVersion) {
+      return { ok: false, detail: `the reinstalled Git package does not have its previous version ${beforeVersion}` }
     }
     logEvent('info', 'update-rollback', `${name}: restored git build at ${beforeCommit}`)
     return { ok: true, detail: null }
@@ -2648,7 +2663,7 @@ export function mountMarketRoutes(
       return rollbackNpmBuild(name, manifestBefore, source.beforeVersion, source.lockfileBefore, preserveProfilePolicy)
     }
     if (source.kind === 'git') {
-      return rollbackGitBuild(name, manifestBefore, source.target, source.beforeCommit, source.lockfileBefore, source.keepRepairedLock, preserveProfilePolicy)
+      return rollbackGitBuild(name, manifestBefore, source.target, source.beforeCommit, source.beforeVersion, source.lockfileBefore, source.keepRepairedLock, preserveProfilePolicy)
     }
     if (source.kind === 'linked-checkout') return restoreLinkedUpdate(name, source, true)
     return rollbackUpdateBuild(name, manifestBefore, true, preserveProfilePolicy)
@@ -3064,14 +3079,14 @@ export function mountMarketRoutes(
   }
 
   /**
-   * Pin a GitHub shortcut to its current commit when the region has no proxy.
+   * Resolve the default GitHub commit for an install that needs an immutable target.
    *
    * `acceleratedTarget` deliberately leaves global installs to pnpm, but a
    * deferred drain operation must name one immutable artifact. Without this, a
    * bare `github:owner/repo` (and a `#path:` selector) could never satisfy the
    * exact-target gate in the global region.
    */
-  const pinDrainGithubTarget = async (target: string, region: Region): Promise<string> => {
+  const pinGithubTarget = async (target: string, region: Region): Promise<string> => {
     if (githubCommitOfTarget(target) !== null) return target
     const match = /^github:([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)/.exec(target)
     if (match === null) return target
@@ -3345,8 +3360,9 @@ export function mountMarketRoutes(
     inventory: () => {
       const installed = readInstalled(config.profile, activeProfileDir)
       const commits = readLockCommits(config.profile, activeProfileDir)
+      const runtime = dshHostInfo()
       return {
-        context: JSON.stringify([activeProfileDir, activeChannel(), config.region, marketState.githubProxy]),
+        context: JSON.stringify([activeProfileDir, activeChannel(), config.region, marketState.githubProxy, runtime?.version ?? null, [...corePackageNames(runtime?.directory ?? null)].sort()]),
         packages: Object.fromEntries(Object.entries(installed).map(([name, spec]) => [name, JSON.stringify([
           spec, readInstalledVersion(config.profile, name, activeProfileDir),
           readGitResolutionCommit(config.profile, spec, activeProfileDir),
@@ -3384,7 +3400,16 @@ export function mountMarketRoutes(
       const installed = readInstalled(config.profile, activeProfileDir)
       if (Object.keys(installed).length === 0) return { updates: {} }
       const { channelFor, onlineSourceFor, catalogNpmByRepo, releaseSources, sourceMigrationFor, lookupFailed } = await updateCheckInputs()
-      const checked = await checkUpdates(config.profile, force, activeProfileDir, channelFor, onlineSourceFor, catalogNpmByRepo, { holdYoungReleases: config.desktopHost === true, releaseSources })
+      const runtime = dshHostInfo()
+      const checked = await checkUpdates(config.profile, force, activeProfileDir, channelFor, onlineSourceFor, catalogNpmByRepo, {
+        holdYoungReleases: config.desktopHost === true, releaseSources,
+        ...(runtime?.version == null ? {} : { hostCompatibility: {
+          version: runtime.version,
+          packages: corePackageNames(runtime.directory ?? null),
+          lookupVersion: async (name, version) => (await discoveryManifests.lookup([name], routesFor(region).npmRegistry,
+            { record: false, versions: new Map([[name, version]]) }))[name] ?? null,
+        } }),
+      })
       const updates: Record<string, import('./updates.ts').UpdateStatus> = {}
       for (const [name, status] of Object.entries(checked)) {
         const sourceMigration = sourceMigrationFor.get(name)
@@ -3468,6 +3493,30 @@ export function mountMarketRoutes(
     return true
   }
 
+  async function isPackageAllowedByPolicy(
+    packageName: string,
+    policy: Policy,
+    catalogEntry?: Pick<RegistryPlugin, 'name' | 'npm'> | null,
+  ): Promise<boolean> {
+    if (policy.allow === null) return true
+    if (policy.allow.length === 0) return false
+    if (catalogEntry != null && entryAllowed(catalogEntry, policy.allow)) return true
+    if (entryAllowed({ name: packageName, npm: packageName }, policy.allow)) return true
+    if (catalogEntry === undefined) {
+      try {
+        const registry = await loadRegistry()
+        const key = packageName.toLowerCase()
+        const matched = registry.plugins.find(p =>
+          (typeof p.npm === 'string' && p.npm.toLowerCase() === key) || p.name.toLowerCase() === key,
+        )
+        if (matched !== undefined && entryAllowed(matched, policy.allow)) return true
+      } catch {
+        // Fail closed when the catalog cannot be read under an active allowlist.
+      }
+    }
+    return false
+  }
+
   /**
    * Every market route goes through the host's own request gate first (#603).
    *
@@ -3482,16 +3531,24 @@ export function mountMarketRoutes(
    * is `dsh web` reached through a proxy or a tunnel, which this covers.
    */
   const enforceHostGate = config.desktopHost !== true
+  // Every dispose the host hands back is recorded as it arrives, so a later
+  // registration that throws can undo the ones before it: `webServer.register`
+  // fails when another plugin already owns the path, and by then the routes
+  // registered earlier have no other owner (#1309).
+  const settledRoutes: (() => void)[] = []
   const registerRoute = (route: Parameters<WebServerService['register']>[0]): (() => void) => {
-    if (!enforceHostGate) return host.webServer.register(route)
     const handler = route.handler
-    return host.webServer.register({
-      ...route,
-      handler: (request: IncomingMessage, response: ServerResponse) => {
-        if (refuseUnadmitted(request, response)) return
-        return handler(request, response)
-      },
-    })
+    const dispose = enforceHostGate
+      ? host.webServer.register({
+          ...route,
+          handler: (request: IncomingMessage, response: ServerResponse) => {
+            if (refuseUnadmitted(request, response)) return
+            return handler(request, response)
+          },
+        })
+      : host.webServer.register(route)
+    settledRoutes.push(dispose)
+    return dispose
   }
 
   const telemetryOptions: HeartbeatOptions = {
@@ -3516,7 +3573,10 @@ export function mountMarketRoutes(
   // Announced once the routes below are up; handlers read it lazily.
   let instanceClaim: ReturnType<typeof claimInstance> | undefined
 
-  const disposers = [
+  // Built by a function rather than inline: if one registration throws, the
+  // partially evaluated array is dropped and the disposers already collected
+  // in `settledRoutes` are the only handle left to undo them (#1309).
+  const buildRouteTable = (): (() => void)[] => [
     // The market page was opened. The page says so once per load; the count
     // keeps the first one of each UTC day and ignores the rest. Answered at
     // once: the page never waits on a network round trip for a count.
@@ -3698,7 +3758,7 @@ export function mountMarketRoutes(
               name,
               source: status.kind,
               installedVersion: status.current ?? status.version,
-              latestVersion: status.latest,
+              latestVersion: status.compatibleVersion ?? status.latest,
             }))
           sendJson(response, 200, {
             schema: UPDATE_API_V1_SCHEMA,
@@ -3744,7 +3804,7 @@ export function mountMarketRoutes(
                 name,
                 source: update.kind,
                 installedVersion: update.current ?? update.version,
-                latestVersion: update.latest,
+                latestVersion: update.compatibleVersion ?? update.latest,
                 updateAvailable: update.updateAvailable,
                 channelSwitch: update.channelSwitch ?? null,
               },
@@ -3799,6 +3859,12 @@ export function mountMarketRoutes(
             })
             return
           }
+          // Public clients see the same actionable release as Installed. The
+          // exact pin is carried through both immediate and drain execution.
+          const compatibleTarget = async (): Promise<string | undefined> => {
+            const offered = body.force === true ? undefined : (await updateNotifications.check())[packageName]
+            return offered?.updateAvailable === true ? offered.compatibleVersion : undefined
+          }
           if (body.busyPolicy === 'drain') {
             const support = drainCoordinator.support()
             if (!support.supported) {
@@ -3813,9 +3879,11 @@ export function mountMarketRoutes(
               })
               return
             }
+            const compatibleVersion = await compatibleTarget()
             const replayBody: Record<string, unknown> = {
               name: packageName,
               ...(body.force === true ? { force: true } : {}),
+              ...(compatibleVersion === undefined ? {} : { compatVersion: compatibleVersion }),
             }
             let intent: DrainIntent
             try {
@@ -3959,10 +4027,13 @@ export function mountMarketRoutes(
           }
           const operation = operationsV1.create(packageName, installedVersion)
           operationsV1.start(operation.operationId)
-          void invokeLegacy('/dsh-market/update', request, 'POST', {
+          // The ordinary public POST acknowledges with an operation ID before
+          // network lookups, as it did before host-aware selection.
+          void compatibleTarget().then(compatibleVersion => invokeLegacy('/dsh-market/update', request, 'POST', {
             name: packageName,
             ...(body.force === true ? { force: true } : {}),
-          }).then(({ status, payload }) => {
+            ...(compatibleVersion === undefined ? {} : { compatVersion: compatibleVersion }),
+          })).then(({ status, payload }) => {
             operationsV1.finish(
               operation.operationId,
               status,
@@ -4362,12 +4433,52 @@ export function mountMarketRoutes(
         }
         try {
           try {
-            const registry = await loadRegistry()
-            sendJson(response, 200, {
-              registry: discoveryCatalog(registry).response,
-              ...(Object.keys(clientPolicy()).length > 0 ? { policy: clientPolicy() } : {}),
-              hostVersion: dshHostInfo()?.version ?? null,
-            })
+            const query = new URL(request.url ?? '/', 'http://localhost').searchParams
+            const pageText = query.get('page')
+            const sendCatalog = (registry: DiscoveryCatalog, paging?: { snapshot: string; page: number; pages: number }) => {
+              const policy = clientPolicy()
+              sendJson(response, 200, {
+                registry, hostVersion: dshHostInfo()?.version ?? null,
+                ...(Object.keys(policy).length > 0 ? { policy } : {}),
+                ...paging,
+              })
+            }
+            if (pageText === null && request.headers['x-dsh-catalog-paging'] !== '1') {
+              sendCatalog(discoveryCatalog(await loadRegistry()).response)
+              return
+            }
+            if (pageText !== null && !/^\d{1,6}$/.test(pageText)) {
+              sendJson(response, 400, { error: 'Invalid catalog page' })
+              return
+            }
+            const page = Number(pageText ?? 0)
+            const now = Date.now()
+            let snapshot = query.get('snapshot')
+            let registry: DiscoveryCatalog
+            if (page === 0 && snapshot === null) {
+              registry = discoveryCatalog(await loadRegistry()).response
+              snapshot = [...catalogSnapshots].find(([, saved]) => saved.registry === registry)?.[0] ?? randomUUID()
+            } else {
+              const saved = catalogSnapshots.get(snapshot ?? '')
+              if (snapshot === null || saved === undefined || saved.expiresAt <= now) {
+                sendJson(response, 409, { error: 'The catalog changed while loading. Please retry.' })
+                return
+              }
+              registry = saved.registry
+            }
+            const pages = Math.max(1, Math.ceil(registry.plugins.length / CATALOG_PAGE_SIZE))
+            if (page >= pages) {
+              sendJson(response, 400, { error: 'Invalid catalog page' })
+              return
+            }
+            if (pages > 1) {
+              // Keep two generations for overlapping opens; active reads renew their idle limit.
+              catalogSnapshots.delete(snapshot)
+              catalogSnapshots.set(snapshot, { registry, expiresAt: Date.now() + CATALOG_SNAPSHOT_TTL_MS })
+              if (catalogSnapshots.size > 2) catalogSnapshots.delete(catalogSnapshots.keys().next().value!)
+            }
+            const start = page * CATALOG_PAGE_SIZE
+            sendCatalog({ ...registry, plugins: registry.plugins.slice(start, start + CATALOG_PAGE_SIZE) }, { snapshot, page, pages })
           } catch (error) {
             // Say what went wrong. The market used to substitute a bundled
             // copy here, so an unreachable registry looked exactly like a
@@ -4536,13 +4647,27 @@ export function mountMarketRoutes(
             sendJson(response, 400, { error: 'invalid npm package name' })
             return
           }
+          const policy = getPolicy()
+          if (policy.allow !== null && policy.allow.length === 0) {
+            sendJson(response, 403, { error: '你的组织不允许安装这个插件 / your organization does not allow installing this plugin' })
+            return
+          }
           // Curated-catalog membership is required, not a courtesy: without it
           // this route would be an open "read any packument on npm" proxy for
           // whatever can reach the host, and the market only ever searches for
           // a plugin it is showing the user anyway.
           const registry = await loadRegistry()
-          if (!registry.plugins.some(plugin => plugin.npm === npmName)) {
+          const entry = registry.plugins.find(plugin => plugin.npm === npmName)
+          if (entry === undefined) {
+            if (policy.allow !== null && !entryAllowed({ name: npmName, npm: npmName }, policy.allow)) {
+              sendJson(response, 403, { error: '你的组织不允许安装这个插件 / your organization does not allow installing this plugin' })
+              return
+            }
             sendJson(response, 400, { error: 'package is not in the curated registry' })
+            return
+          }
+          if (!entryAllowed(entry, policy.allow)) {
+            sendJson(response, 403, { error: '你的组织不允许安装这个插件 / your organization does not allow installing this plugin' })
             return
           }
           const host = dshHostInfo()
@@ -4564,6 +4689,7 @@ export function mountMarketRoutes(
           // be an enabled button that answers 409 (#1161).
           const stableOnly = upgradeOnly && config.desktopHost === true && !SELF_NAMES.has(npmName)
             && isStableReleaseVersion(currentVersion)
+          const orgPin = pinnedVersion(npmName, policy) ?? null
           const compatibleVersion = await findCompatibleVersion(
             npmName,
             host.version,
@@ -4572,6 +4698,8 @@ export function mountMarketRoutes(
             undefined,
             currentVersion,
             stableOnly,
+            orgPin,
+            orgPin,
           )
           // A compatible version is only advice until the release-age gate
           // agrees: the dialog says "update to X", and clicking that used to
@@ -5906,6 +6034,33 @@ export function mountMarketRoutes(
 
     registerRoute({
       kind: 'exact',
+      path: '/dsh-market/startup-repair/dismiss',
+      handler: async (request, response) => {
+        if (request.method !== 'POST') {
+          response.writeHead(405, { allow: 'POST' })
+          response.end()
+          return
+        }
+        if (!sameOrigin(request)) return sendJson(response, 403, { error: 'untrusted origin' })
+        if (config.dismissStartupRepair === undefined || config.startupRepair === undefined) {
+          return sendJson(response, 404, { error: 'startup repair is unavailable' })
+        }
+        const body = await readJsonBody(request).catch(() => null) as { name?: unknown; repairId?: unknown } | null
+        if (typeof body?.name !== 'string' || !NPM_NAME_RE.test(body.name)
+          || typeof body.repairId !== 'string' || body.repairId.trim() === '') {
+          return sendJson(response, 400, { error: 'a package name and repair ID are required' })
+        }
+        try {
+          config.dismissStartupRepair(body.name, body.repairId)
+          sendJson(response, 200, { ok: true, startupRepair: config.startupRepair() })
+        } catch {
+          sendJson(response, 500, { error: 'could not dismiss the startup repair record' })
+        }
+      },
+    }),
+
+    registerRoute({
+      kind: 'exact',
       path: '/dsh-market/status',
       handler: async (request, response) => {
         if (request.method !== 'GET') {
@@ -6175,6 +6330,12 @@ export function mountMarketRoutes(
               sendJson(response, 400, { error: 'plugin is not installed' })
               return
             }
+            const policy = getPolicy()
+            if (policy.allow !== null && policy.allow.length === 0) {
+              logEvent('warn', 'source-migration-rejected', `${name}: not allowed by policy`)
+              sendJson(response, 403, { error: '你的组织不允许迁移这个插件 / your organization does not allow migrating this plugin' })
+              return
+            }
 
             // Two ways in, one transaction out (#1012). The discovered
             // Git -> npm case needs no request body. An npm -> npm rename
@@ -6191,6 +6352,7 @@ export function mountMarketRoutes(
               return
             }
             let targetName: string
+            let targetEntry: Pick<RegistryPlugin, 'name' | 'npm'> | null = null
             if (kind === 'npm-rename') {
               const to = typeof body.to === 'string' ? body.to.trim() : ''
               if (!NPM_NAME_RE.test(to) || to === name) {
@@ -6224,10 +6386,16 @@ export function mountMarketRoutes(
                 verified = declared !== null && named !== null
                   && declared.target.toLowerCase() === to.toLowerCase()
                   && declared.entry === named
+                if (verified) targetEntry = named
               } catch (error) {
                 logEvent('warn', 'source-migration', `${name}: catalog lookup failed — ${error instanceof Error ? error.message : String(error)}`)
               }
               if (!verified) {
+                if (policy.allow !== null && !entryAllowed({ name: to, npm: to }, policy.allow)) {
+                  logEvent('warn', 'source-migration-rejected', `${name} -> ${to}: not allowed by policy`)
+                  sendJson(response, 403, { error: '你的组织不允许迁移到这个插件 / your organization does not allow migrating to this plugin' })
+                  return
+                }
                 sendJson(response, 400, {
                   error: `目标包名 ${to} 不在市场目录里，或目录没有声明它是「${name}」的新名字；未执行迁移。 / The target ${to} is not in the market catalog, or the catalog does not declare it as the new name of "${name}"; migration was not performed.`,
                 })
@@ -6239,6 +6407,7 @@ export function mountMarketRoutes(
               try {
                 const registry = await loadRegistry()
                 migration = findGitToNpmMigration(registry.plugins, spec)
+                if (migration !== null) targetEntry = findNpmTargetEntry(registry.plugins, migration.target)
               } catch (error) {
                 logEvent('warn', 'source-migration', `${name}: catalog lookup failed — ${error instanceof Error ? error.message : String(error)}`)
               }
@@ -6249,6 +6418,11 @@ export function mountMarketRoutes(
                 return
               }
               targetName = migration.target
+            }
+            if (!entryAllowed(targetEntry ?? { name: targetName, npm: targetName }, policy.allow)) {
+              logEvent('warn', 'source-migration-rejected', `${name} -> ${targetName}: not allowed by policy`)
+              sendJson(response, 403, { error: '你的组织不允许迁移到这个插件 / your organization does not allow migrating to this plugin' })
+              return
             }
             // "The previous source" is the Git ref for a discovered migration
             // and the old package for a rename; every rollback sentence below
@@ -6349,7 +6523,9 @@ export function mountMarketRoutes(
               return
             }
 
-            const add = await runPlugin(config.profile, ['add', `${targetName}@latest`])
+            const targetPin = pinnedVersion(targetName, policy)
+            const addTarget = targetPin !== undefined ? `${targetName}@${targetPin}` : `${targetName}@latest`
+            const add = await runPlugin(config.profile, ['add', addTarget])
             if (add.exitCode !== 0 || add.timedOut || add.cancelled) {
               await failWithRollback(failureDetail(add), {
                 ignoredBuilds: blockedBuilds(add),
@@ -6535,7 +6711,7 @@ export function mountMarketRoutes(
             // A release the refusal dialog's own search confirmed compatible
             // (#581). Pinned below instead of resolving `latest` again —
             // which is the same release that was just refused.
-            const compatVersion = typeof body.compatVersion === 'string' && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(body.compatVersion)
+            const compatVersion = isExactReleaseVersion(body.compatVersion)
               ? body.compatVersion
               : null
             const restore = body.restore === true
@@ -6559,6 +6735,12 @@ export function mountMarketRoutes(
               sendJson(response, 400, { error: 'plugin is not installed' })
               return
             }
+            const policy = getPolicy()
+            if (policy.allow !== null && policy.allow.length === 0) {
+              logEvent('warn', 'update-rejected', `${name}: not allowed by policy`)
+              sendJson(response, 403, { error: '你的组织不允许更新这个插件 / your organization does not allow updating this plugin' })
+              return
+            }
             if (restore && !isLocalSpec(spec)) {
               sendJson(response, 400, { error: 'restore 只适用于 link:/file: 的本地开发安装。 / Restore only applies to locally developed link:/file: installs.' })
               return
@@ -6577,10 +6759,12 @@ export function mountMarketRoutes(
               // so the ordinary update check can see it again. Same add path
               // as a registry update — only the resolved target changes.
               let catalogTarget: string | null = null
+              let restoredEntry: RegistryPlugin | null = null
               try {
                 const registry = await loadRegistry()
                 const evidence = readInstalledRepoEvidence(config.profile, name, spec, activeProfileDir)
                 const entry = findCatalogEntryForLocal(registry.plugins, name, evidence.identities, evidence.hints)
+                restoredEntry = entry
                 catalogTarget = entry === null ? null : restoreTargetForLocal(entry, evidence.identities)
                 const workspaceDeps = workspaceProtocolDeps(readInstalledManifest(config.profile, name, activeProfileDir))
                 if (catalogTarget !== null && restoreBlockedByWorkspace(catalogTarget, workspaceDeps)) {
@@ -6598,7 +6782,17 @@ export function mountMarketRoutes(
                 })
                 return
               }
+              if (restoredEntry === null || !entryAllowed(restoredEntry, policy.allow)) {
+                logEvent('warn', 'update-rejected', `${name}: restore target not allowed by policy`)
+                sendJson(response, 403, { error: '你的组织不允许安装这个插件 / your organization does not allow installing this plugin' })
+                return
+              }
               spec = catalogTarget
+            }
+            if (!restore && !(await isPackageAllowedByPolicy(name, policy))) {
+              logEvent('warn', 'update-rejected', `${name}: not allowed by policy`)
+              sendJson(response, 403, { error: '你的组织不允许更新这个插件 / your organization does not allow updating this plugin' })
+              return
             }
             // Replacing a package on disk under a live agent is a mixed-state
             // hazard the "restart" verdict cannot fix: the running module keeps
@@ -6656,6 +6850,15 @@ export function mountMarketRoutes(
             // reported — a colliding npm package replaced the private install.
             const { gitSpec, genericGitTarget } = gitUpdateTargets(spec)
             const isGit = gitSpec !== null || genericGitTarget !== null
+            const orgPin = pinnedVersion(name, policy)
+            // A queued exact compatibility target names an npm release. If
+            // the source changed to Git in the meantime, taking this branch
+            // would ignore the target and update an unrelated revision.
+            if (compatVersion !== null && (isGit || restore)) {
+              invalidateUpdates()
+              sendJson(response, 409, { staleTarget: true, error: '插件来源已变化，请刷新市场。插件没有改动。 / The plugin source changed. Refresh the market; nothing was changed.' })
+              return
+            }
             const isReleaseTarball = !restore && isGitHubReleaseTarballSpec(spec)
             let releaseUpdate: Awaited<ReturnType<typeof publishedReleaseUpdate>> = null
             if (isReleaseTarball) {
@@ -6666,6 +6869,16 @@ export function mountMarketRoutes(
                 if (releaseUpdate === null || (compatVersion !== null && releaseUpdate.version !== compatVersion)) {
                   sendJson(response, 409, { error: '无法确认新版完整包，插件没有改动。请刷新市场后重试。 / The published complete package could not be verified. Nothing was changed; refresh the market and try again.' })
                   return
+                }
+                if (orgPin !== undefined) {
+                  const cmpPin = compareVersions(releaseUpdate.version, orgPin)
+                  if (cmpPin === null || cmpPin > 0) {
+                    logEvent('warn', 'update-rejected', `${name}@${releaseUpdate.version}: exceeds organization pin ${orgPin}`)
+                    sendJson(response, 403, {
+                      error: `你的组织把 ${name} 固定在 ${orgPin}，不能更新到更高的 ${releaseUpdate.version}；插件没有改动。 / Your organization pins ${name} to ${orgPin}, so updating to ${releaseUpdate.version} is not allowed. Nothing was changed.`,
+                    })
+                    return
+                  }
                 }
                 if (installedVersion !== null && !isUpgrade(installedVersion, releaseUpdate.version)) {
                   invalidateUpdates()
@@ -6705,7 +6918,7 @@ export function mountMarketRoutes(
             // told an update existed and then handed the stable build. The
             // dist-tag has to follow the same setting the offer came from.
             // The market follows its channel; everything else is `latest`.
-            const selfChannel = SELF_NAMES.has(name) ? activeChannel() : null
+            const selfChannel = orgPin === undefined && SELF_NAMES.has(name) ? activeChannel() : null
             const tag = selfChannel === null ? 'latest' : DIST_TAG[selfChannel]
             let expectedNpmVersion: string | null = releaseUpdate?.version ?? null
             /** The target could not be pinned because registry lookups failed (#1047). */
@@ -6744,6 +6957,19 @@ export function mountMarketRoutes(
             // failure with a name.
             if (usesNpmUpdateTarget) {
               const installedVersion = readInstalledVersion(config.profile, name, activeProfileDir)
+              if (compatVersion !== null && orgPin !== undefined && compatVersion !== orgPin) {
+                const cmpPin = compareVersions(compatVersion, orgPin)
+                if (cmpPin === null || cmpPin > 0) {
+                  logEvent('warn', 'update-rejected', `${name}@${compatVersion}: exceeds organization pin ${orgPin}`)
+                  sendJson(response, 403, {
+                    error: `你的组织把 ${name} 固定在 ${orgPin}，不能更新到更高的 ${compatVersion}；插件没有改动。 / Your organization pins ${name} to ${orgPin}, so updating to ${compatVersion} is not allowed. Nothing was changed.`,
+                  })
+                  return
+                }
+                invalidateUpdates()
+                sendJson(response, 409, { staleTarget: true, error: '组织指定的版本已变化，请刷新市场。插件没有改动。 / The organization has pinned a different version. Refresh the market; nothing was changed.' })
+                return
+              }
               // #991: Revalidate under the mutation lock against the CURRENT registry
               // and profile policy. The client's target is an optimistic concurrency
               // token, never an authorization to bypass pnpm's release-age window.
@@ -6775,7 +7001,7 @@ export function mountMarketRoutes(
               if (desktopStable) {
                 const endpointLatest = await fetchRegistryLatest(name)
                 // What the organization allows as the newest, when it pinned one.
-                const orgNewest = pinnedVersion(name) ?? endpointLatest
+                const orgNewest = orgPin ?? endpointLatest
                 // Repeated legacy requests are already complete. An explicit
                 // client target must still pass the stale-target checks below.
                 if (body.eligibleVersion === undefined && compatVersion === null && orgNewest === installedVersion) {
@@ -6783,7 +7009,7 @@ export function mountMarketRoutes(
                   sendJson(response, 200, { ok: true, skipped: 'current', name, version: installedVersion })
                   return
                 }
-                const eligible = await resolveDesktopMatureUpdate(name, installedVersion, config.profile, activeProfileDir, endpointLatest, compatVersion ?? pinnedVersion(name))
+                const eligible = await resolveDesktopMatureUpdate(name, installedVersion, config.profile, activeProfileDir, endpointLatest, compatVersion ?? orgPin)
                 if (body.eligibleVersion !== undefined && body.eligibleVersion !== eligible.candidate) {
                   invalidateUpdates()
                   sendJson(response, 409, {
@@ -6868,9 +7094,11 @@ export function mountMarketRoutes(
                 }
                 expectedNpmVersion = compatVersion
               }
-              const registryLatest = expectedNpmVersion ?? compatVersion ?? (selfChannel === null
-                ? await fetchNpmLatest(name)
-                : await versionOnChannel(name, selfChannel, await fetchNpmLatest(name)))
+              const registryLatest = expectedNpmVersion ?? compatVersion ?? (orgPin !== undefined
+                ? orgPin
+                : (selfChannel === null
+                  ? await fetchNpmLatest(name)
+                  : await versionOnChannel(name, selfChannel, await fetchNpmLatest(name))))
               if (expectedNpmVersion === null) expectedNpmVersion = registryLatest
               // Both registry lookups failed (#1047): nothing can be pinned,
               // so pnpm resolves the dist-tag itself. That is a working
@@ -6972,8 +7200,9 @@ export function mountMarketRoutes(
             // `github:owner/repo` untouched, so passing a restore through it
             // still gets a China-region mirror where one applies and changes
             // nothing where one does not.
+            const restorePin = restore && NPM_NAME_RE.test(spec) ? pinnedVersion(spec, policy) : undefined
             let target = restore
-              ? (NPM_NAME_RE.test(spec) ? `${spec}@${tag}` : await acceleratedTarget(spec, region))
+              ? (NPM_NAME_RE.test(spec) ? `${spec}@${restorePin ?? tag}` : await acceleratedTarget(spec, region))
               : releaseUpdate !== null ? releaseUpdate.target
               : usesNpmUpdateTarget
                 ? (expectedNpmVersion !== null ? `${name}@${expectedNpmVersion}` : `${name}@${tag}`)
@@ -6981,7 +7210,16 @@ export function mountMarketRoutes(
                   ? genericGitTarget
                   : await acceleratedTarget(gitSpec!, region)
             if (drainCall !== undefined && (drainCall.role === 'probe' || drainCall.expected !== null)) {
-              target = await pinDrainGithubTarget(target, region)
+              target = await pinGithubTarget(target, region)
+            } else if (!marketFlags && !restore) {
+              // The desktop manager owns pnpm's environment. Resolve a floating
+              // GitHub subdirectory over the market's HTTP route so pnpm can
+              // fetch the exact archive without a second git ls-remote.
+              const source = githubShortcut(target)
+              if (source?.subpath != null && target.endsWith(`#path:/${source.subpath}`)) {
+                const pinned = await pinGithubTarget(target, region)
+                if (supportsExactRollbackTarget(pinned)) target = pinned
+              }
             }
             const repoIdentity = isGit ? repoOfTarget(spec) : null
             const repoKey = repoIdentity?.split('#')[0] ?? null
@@ -6990,10 +7228,6 @@ export function mountMarketRoutes(
             // same two reads the update check already trusts for it.
             const genericGit = isGit && repoKey === null
             const sourceKind = repoKey !== null ? 'GitHub' : 'git'
-            // dsh-cli's deliberately narrow target grammar rejects the `&`
-            // required to combine an exact commit and a monorepo path. Do not
-            // weaken that command boundary or offer a rollback action that
-            // the real host can never execute.
             const hasGitSubpath = repoIdentity?.includes('#path:/')
               ?? (genericGit && /#(?:[^#]*&)?path:/.test(spec))
             // Captured BEFORE pnpm replaces the files: afterwards the loader
@@ -7115,7 +7349,7 @@ export function mountMarketRoutes(
               : !lockfileCapture.ok
                 ? { available: false, detail: lockfileCapture.detail }
                 : isGit
-                  ? hasGitSubpath
+                  ? hasGitSubpath && (repoKey === null || gitRollbackTarget === null || !supportsExactRollbackTarget(gitRollbackTarget))
                     ? {
                         available: false,
                         detail: `更新前的 ${sourceKind} 来源使用 monorepo 子目录${beforeCommit === null ? '' : `（提交 ${beforeCommit}）`}，当前 DSH 命令无法表达该精确目标，因此自动回滚不可用；需要时请手工重新安装该提交。 / The previous ${sourceKind} source uses a monorepo subpath${beforeCommit === null ? '' : ` at commit ${beforeCommit}`}; the current DSH command cannot express that exact target, so automatic rollback is unavailable. Reinstall that commit manually if needed.`,
@@ -7139,6 +7373,7 @@ export function mountMarketRoutes(
                               kind: 'git',
                               target: spec,
                               beforeCommit,
+                              beforeVersion,
                               lockfileBefore: lockfileCapture.snapshot,
                               keepRepairedLock: keepRepairedGitLock,
                             },
@@ -7242,12 +7477,7 @@ export function mountMarketRoutes(
             // takes market options lets the market verify its own run, and gets
             // no extra manifest write.
             //
-            // A `#path:` spec needs the local pin instead of the host's exact
-            // rollback target: `gitTargetAtCommit` refuses the `&` that carries
-            // a selector beside a commit, because dsh-cli's target grammar has
-            // no room for it — but this value is never sent to the host, which
-            // still receives the bare floating spec. Measured on pnpm 11.7.0 and
-            // 12.4.1, `#<sha>&path:/sub` resolves to exactly that commit.
+            // Other git hosts may only represent a subdirectory pin in the manifest.
             const pinValue = gitRollbackTarget ?? (hasGitSubpath && beforeCommit !== null
               ? pinSpecToCommit(spec, beforeCommit)
               : null)
@@ -7604,9 +7834,21 @@ export function mountMarketRoutes(
                 if (rollback.ok) {
                   logEvent('warn', 'update', `${name}: failed update command; previous build restored and verified`)
                 } else {
-                  hardFailureRollbackError = checkoutSource !== null
-                    ? `${name} 换用线上版本失败，源码仍在，但无法恢复 profile 中的链接（${rollback.detail ?? 'unknown'}）。请完全退出 DSH 后检查本地插件链接。 / The switch to the online release failed for ${name}. The checkout is intact, but its profile link could not be restored (${rollback.detail ?? 'unknown'}). Quit DSH before inspecting that link.`
-                    : `${name} 更新失败，且更新前的构建未能验证恢复（${rollback.detail ?? 'unknown'}）；请先检查该 profile，再重新启动。 / ${name} update failed and restoration of the previous build could not be verified (${rollback.detail ?? 'unknown'}); inspect this profile before restarting.`
+                  const cause = pnpmFailureMessage(result, activeProfileDir)
+                  const detailRaw = rollback.detail ?? 'unknown'
+                  const detailParts = detailRaw.split(' / ')
+                  const detailZh = detailParts.length === 2
+                    && /[\u3400-\u9FFF]/.test(detailParts[0]!)
+                    && !/[\u3400-\u9FFF]/.test(detailParts[1]!)
+                    ? detailParts[0]! : detailRaw
+                  const detailEn = detailParts.length === 2
+                    && /[\u3400-\u9FFF]/.test(detailParts[0]!)
+                    && !/[\u3400-\u9FFF]/.test(detailParts[1]!)
+                    ? detailParts[1]! : detailRaw
+                  const rollbackNotice = checkoutSource !== null
+                    ? `${name} 换用线上版本失败，源码仍在，但无法恢复 profile 中的链接（${detailZh}）。请完全退出 DSH 后检查本地插件链接。 / The switch to the online release failed for ${name}. The checkout is intact, but its profile link could not be restored (${detailEn}). Quit DSH before inspecting that link.`
+                    : `${name} 更新失败，且更新前的构建未能验证恢复（${detailZh}）；请先检查该 profile，再重新启动。 / ${name} update failed and restoration of the previous build could not be verified (${detailEn}); inspect this profile before restarting.`
+                  hardFailureRollbackError = cause === undefined ? rollbackNotice : `${cause}\n${rollbackNotice}`
                   logEvent('error', 'update-rollback', `${name}: failed update command and restoration of the previous build could not be verified — ${rollback.detail ?? 'unknown'}`)
                 }
               }
@@ -7975,14 +8217,23 @@ export function mountMarketRoutes(
             // Restore the row, scoped to exactly that refusal and to this
             // operation's own target: the read-only stance in #720/#696
             // still holds for every other way a row can disappear.
-            if (!ok && !cancelled && result.refusalCode === 'bundle-in-use' && (checkoutSource === null || rollbackOk)) {
+            //
+            // #1323: the same holds for ANY failure after the host's removal
+            // step, not only that refusal. removeBundle drops the row, then
+            // runs `pnpm remove`; when pnpm fails (a fresh-release wait, a
+            // network error) it throws without putting the row back, so the
+            // package stays installed and never loads again — and the next
+            // successful install of it lands on a row that is not there.
+            // Gated on the package still being on disk: a removal that really
+            // happened has nothing to restore.
+            if (!ok && !cancelled && (result.refusalCode === 'bundle-in-use' || existsSync(join(activeProfileDir, 'node_modules', name, 'package.json'))) && (checkoutSource === null || rollbackOk)) {
               const targetRowDropped = bundlesDroppedFromProfile(
                 manifestBefore, config.profile, activeProfileDir,
                 new Set(removedDeclaration === null ? [] : [removedDeclaration.name]),
               ).includes(name)
               if (targetRowDropped && addProfileBundle(activeProfileDir, name)) {
                 logEvent('warn', 'update-bundles-restored',
-                  `${name}: the desktop app removed its bundle row before refusing the update (bundle-in-use) — restored it so the plugin still loads on the next boot (#935)`)
+                  `${name}: the desktop app removed its bundle row before the update failed${result.refusalCode === undefined ? '' : ` (${String(result.refusalCode)})`} — restored it so the plugin still loads on the next boot (#935, #1323)`)
               }
             }
             // A FAILED update can also drop rows it never intended to touch.
@@ -8043,7 +8294,14 @@ export function mountMarketRoutes(
               // The host's own refusal code when it stopped before pnpm
               // (#909): `market-self-update` tells a client that the button
               // cannot work on this host, not that the update was broken.
-              failureCode: versionFailureCode ?? (result.needsRestart === true ? 'RESTART_REQUIRED' : undefined) ?? result.refusalCode ?? (learnedBlocker === null ? undefined : 'PROFILE_RELEASE_BLOCKED'),
+              // Desktop wraps any failed pnpm command as `operation-error`, so
+              // let a learned profile release blocker (#1252, #1323) surface as
+              // `PROFILE_RELEASE_BLOCKED` ahead of that generic wrapper.
+              failureCode: versionFailureCode
+                ?? (result.needsRestart === true ? 'RESTART_REQUIRED' : undefined)
+                ?? (learnedBlocker !== null && (result.refusalCode === undefined || result.refusalCode === 'operation-error')
+                  ? 'PROFILE_RELEASE_BLOCKED'
+                  : result.refusalCode),
               ...(learnedBlocker === null ? {} : { profileBlocked: { name: learnedBlocker.name, version: learnedBlocker.version, readyAt: learnedBlocker.readyAt } }),
               renamedTo: renamedTo ?? undefined,
               removedDeclaration: removedDeclaration ?? undefined,
@@ -9106,6 +9364,32 @@ export function mountMarketRoutes(
               // left to do, and an unclean file is reported above rather than
               // turned into a silent retry loop on every start.
               else rowJournal.finish(config.profile, name)
+              // When the host runs its own profile HMR watcher, wait for it to
+              // drop the uninstalled bundle's loader entry (and evict its ESM
+              // modules) before returning. Returning while chokidar is still in
+              // its write-finish debounce lets an immediate reinstall coalesce
+              // the remove+add into a no-op, leaving the disabled entry behind
+              // and preventing the reinstalled version from loading (#1317).
+              if (!hostActivation) {
+                const ownedSet = new Set(ownedRows)
+                const hasHostLoaderEntry = (): boolean => [...host.loader.entries()].some(entry => {
+                  const id = loaderEntryId(entry)
+                  const bare = id.split(':').pop() ?? id
+                  if (bare.startsWith('mkt-')) return false
+                  const entryName = entry.options.name
+                  if (typeof entryName === 'string' && (entryName === name || packageOfEntryName(entryName) === name)) return true
+                  return ownedSet.has(bare)
+                })
+                const replayWaitMs = hasHostLoaderEntry()
+                  ? (config.hostReplayWaitMs ?? (liveNames().has(PROFILE_HMR_ENTRY) ? PROFILE_HMR_REPLAY_WAIT_MS : 0))
+                  : 0
+                if (replayWaitMs > 0) {
+                  const waitUntil = Date.now() + replayWaitMs
+                  while (hasHostLoaderEntry() && Date.now() < waitUntil && !disposed) {
+                    await new Promise(resolve => setTimeout(resolve, 250))
+                  }
+                }
+              }
               // The disable list must not keep a removed plugin: a later
               // reinstall starts enabled. Group memberships follow the same
               // rule so no group toggle ever targets a ghost member.
@@ -9346,6 +9630,10 @@ export function mountMarketRoutes(
                 : plainTarget
             if (pinnedTarget !== plainTarget) {
               logEvent('info', 'install', `${entry.name}: pinned to the registry's latest, ${registryLatest}, so pnpm's fresh-release hold cannot substitute an older version silently`)
+            } else if (requestedVersion === null && NPM_NAME_RE.test(plainTarget)) {
+              // The bare name goes to pnpm, whose release-age hold may pick an older mature version than
+              // the one the catalog shows (#1306). Say so in the log, or the install cannot be explained.
+              logEvent('warn', 'install', `${entry.name}: could not read the registry's latest (${registryLatest === null ? 'no answer' : `unusable value ${registryLatest}`}), so pnpm resolves the bare name and may install an older version than the catalog lists`)
             }
             // Resolve GitHub HEAD through the region's available routes, then
             // let pnpm fetch the canonical commit-pinned target.
@@ -9360,7 +9648,7 @@ export function mountMarketRoutes(
             // bare `github:` shortcut to pnpm. A deferred drain operation
             // still needs the commit it was approved against.
             if (drainCall !== undefined && (drainCall.role === 'probe' || drainCall.expected !== null)) {
-              target = await pinDrainGithubTarget(target, region)
+              target = await pinGithubTarget(target, region)
             }
             // Duplicate guard (#27): the same plugin listed under another name
             // (an alias entry pointing at the same repo) must never install
@@ -9953,6 +10241,19 @@ export function mountMarketRoutes(
       },
     })),
   ]
+
+  let disposers: (() => void)[]
+  try {
+    disposers = buildRouteTable()
+  } catch (error) {
+    // A path another plugin already owns throws out of `webServer.register`.
+    // Without this, the routes registered before it stay live on the host
+    // after the market is stopped (answering 401 instead of 404), and the
+    // next start collides with the market's own leftovers — only a host
+    // restart cleared it (#1309).
+    for (const dispose of [...settledRoutes].reverse()) dispose()
+    throw error
+  }
 
   startCheckoutRepair()
   const stopHeartbeat = startHeartbeat(telemetryOptions)

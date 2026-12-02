@@ -65,6 +65,7 @@ export interface OperationsPanelProps {
   describe: DescribePlugin
   records: readonly OperationRecord[]
   startupRepairEntries?: readonly StartupRepairEntry[] | undefined
+  onDismissStartupRepair?: (name: string, repairId: string) => Promise<void>
   checkoutRecoveryEntries?: readonly CheckoutRecoveryEntry[] | undefined
   open: boolean
   /** Owned by the parent: a card's "cannot install" marker raises the panel. */
@@ -258,6 +259,36 @@ function statusLine(t: Translate, lang: 'zh' | 'en', record: OperationRecord, ah
   }
 }
 
+function StartupRepairRow({ entry, t, dismiss }: {
+  entry: StartupRepairEntry
+  t: Translate
+  dismiss: OperationsPanelProps['onDismissStartupRepair']
+}) {
+  const [status, setStatus] = useState<'idle' | 'clearing' | 'failed'>('idle')
+  const repairId = entry.state === 'abandoned' ? entry.repairId : undefined
+  return (
+    <div className={css.opRow}>
+      <div className={css.opMain}>
+        <div className={css.opName} title={entry.name}>{entry.name}</div>
+        <div className={css.opStatus}>{t(entry.state === 'pending'
+          ? repairCauses[entry.cause] ?? 'startupRepairUnknown' : repairStates[entry.state])}</div>
+        {entry.state === 'pending' && entry.cause !== 'version-changed' && entry.cause !== 'abandoned' && entry.cause !== 'kept-old' && (
+          <div className={css.opStatus}>{t('startupRepairPending')}</div>
+        )}
+        {status === 'failed' && <div role="alert" className={`${css.opStatus} ${css.opStatusBad}`}>{t('startupRepairClearFailed')}</div>}
+      </div>
+      {repairId && dismiss && (
+        <div className={css.opActions}>
+          <Button variant="ghost" size="sm" disabled={status === 'clearing'} onClick={() => {
+            setStatus('clearing')
+            void dismiss(entry.name, repairId).then(() => setStatus('idle'), () => setStatus('failed'))
+          }}>{t('startupRepairClear')}</Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function OperationsPanel(props: OperationsPanelProps) {
   const { t, records, open, startupRepairEntries = [], checkoutRecoveryEntries = [] } = props
   const hasStartupRepair = startupRepairEntries.length > 0
@@ -306,13 +337,19 @@ export function OperationsPanel(props: OperationsPanelProps) {
   // is the only thing in the way, "installing 0/3" is a contradiction the
   // reader cannot resolve (#752) — nothing is installing, and the number is
   // not the fact they need; the obstacle is.
+  // The verb follows what is actually in flight: pressing Uninstall used to
+  // say "Installing 6/6" because every batch was called an install.
+  const inFlight = new Set(records.filter(record => record.state === 'running' || record.state === 'queued').map(record => record.kind))
+  const busyVerb = inFlight.size === 1
+    ? (inFlight.has('uninstall') ? 'opUninstalling' : inFlight.has('update') ? 'opUpdating' : 'opInstalling')
+    : 'opWorking'
   const waitingOnAgents = summary.running === 0 && summary.blocked > 0
   const batchLabel = waitingOnAgents
     // `blocked`, not `queued`: a record that is only waiting its turn is not
     // waiting on the agents, and saying it is would trade one wrong count for
     // another (#752).
     ? t('opWaitingAgents').replace('{0}', String(summary.blocked))
-    : `${t('opInstalling')} ${String(summary.progressed)}/${String(summary.total)}`
+    : `${t(busyVerb)} ${String(summary.progressed)}/${String(summary.total)}`
   const label = busy
     ? batchLabel
     : summary.attention > 0
@@ -394,16 +431,8 @@ export function OperationsPanel(props: OperationsPanelProps) {
             <section aria-label={t('startupRepairTitle')}>
               <div className={css.opRepairTitle}>{t('startupRepairTitle')}</div>
               {startupRepairEntries.map(entry => (
-                <div key={entry.name} className={css.opRow}>
-                  <div className={css.opMain}>
-                    <div className={css.opName} title={entry.name}>{entry.name}</div>
-                    <div className={css.opStatus}>{t(entry.state === 'pending'
-                      ? repairCauses[entry.cause] ?? 'startupRepairUnknown' : repairStates[entry.state])}</div>
-                    {entry.state === 'pending' && entry.cause !== 'version-changed' && entry.cause !== 'abandoned' && entry.cause !== 'kept-old' && (
-                      <div className={css.opStatus}>{t('startupRepairPending')}</div>
-                    )}
-                  </div>
-                </div>
+                <StartupRepairRow key={entry.state === 'abandoned' ? entry.repairId ?? entry.name : entry.name}
+                  entry={entry} t={t} dismiss={props.onDismissStartupRepair} />
               ))}
             </section>
           )}

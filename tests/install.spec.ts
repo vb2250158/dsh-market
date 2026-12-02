@@ -17,6 +17,7 @@ import {
 } from '../src/install.ts'
 import { dropUnparseableBuildKeys, profileDir } from '../src/profile.ts'
 import * as profileHelpers from '../src/profile.ts'
+import { activeReleaseBlockers, forgetReleaseBlockerMemory } from '../src/release-blockers.ts'
 import { canCreateSymlink } from './symlink-support.ts'
 
 let home: string
@@ -941,6 +942,75 @@ describe('successful release-age cleanup (#883, #878)', () => {
     expect(readFileSync(workspace, 'utf8')).toBe(appended)
     // Failure cleanup can query the pnpm store, but must never retry an add.
     expect(calls.filter(args => args[0] === 'add')).toEqual([['add', 'thing@1.1.0']])
+  })
+
+  it('does not claim a retry that policy ruled out: the classifier\'s "already retried" sentence is replaced by the wait note (#1323)', async () => {
+    const dir = writeProfile({})
+    let adds = 0
+    const run = async (_profile: string, args: string[]): Promise<InstallResult> => {
+      if (args[0] === 'add') adds += 1
+      return { ...ok, exitCode: 1, stderr: '[ERR_PNPM_RESOLUTION_POLICY_VIOLATIONS_UNHANDLED] 1 resolution-policy violation was produced but no handleResolutionPolicyViolations callback was wired to react to them.' }
+    }
+    const result = await withHoistRecovery(run, 'desktop', ['add', 'thing@1.1.0'], dir,
+      { marketFlags: false, releaseAgeBypass: false, preserveProfilePolicy: true })
+    expect(adds).toBe(1)
+    expect(result.stderr).toMatch(/没有自动重试/)
+    expect(result.stderr).toMatch(/no automatic retry happens here/)
+    expect(result.stderr).not.toMatch(/已自动放行重试一次/)
+    expect(result.stderr).not.toMatch(/retries once with a one-shot bypass/)
+  })
+
+  it('infers and records a drifted young dependency on RESOLUTION_POLICY_VIOLATIONS_UNHANDLED and names it with remaining wait (#1323)', async () => {
+    const dir = writeProfile({ 'dsh-context': '0.87.1', 'dsh-connect-workbuddy': '5.32.0' })
+    writeFileSync(join(dir, 'pnpm-lock.yaml'), [
+      "lockfileVersion: '9.0'",
+      'importers:',
+      '  .:',
+      '    dependencies:',
+      '      dsh-context:',
+      '        specifier: 0.87.1',
+      '        version: 0.87.1',
+      '      dsh-connect-workbuddy:',
+      '        specifier: 5.31.6',
+      '        version: 5.31.6',
+      'packages:',
+      '  dsh-context@0.87.1: {}',
+      '  dsh-connect-workbuddy@5.31.6: {}',
+    ].join('\n'))
+    const publishedAt = new Date(Date.now() - 19 * 3_600_000).toISOString()
+    const expectedReadyAt = new Date(Date.parse(publishedAt) + 24 * 3_600_000).toISOString()
+    vi.stubGlobal('fetch', vi.fn(async (input: unknown) => {
+      if (String(input).endsWith('/dsh-connect-workbuddy')) {
+        return new Response(JSON.stringify({
+          versions: { '5.31.6': {}, '5.32.0': {} },
+          time: { '5.32.0': publishedAt },
+        }), { status: 200 })
+      }
+      return new Response('', { status: 404 })
+    }))
+    try {
+      forgetReleaseBlockerMemory()
+      const run = async (): Promise<InstallResult> => ({
+        ...ok,
+        exitCode: 1,
+        stderr: '[ERR_PNPM_RESOLUTION_POLICY_VIOLATIONS_UNHANDLED] 1 resolution-policy violation was produced but no handleResolutionPolicyViolations callback was wired to react to them.',
+      })
+      const result = await withHoistRecovery(run, 'desktop', ['add', 'dsh-context@0.87.2'], dir,
+        { marketFlags: false, releaseAgeBypass: false, preserveProfilePolicy: true })
+      expect(activeReleaseBlockers(dir)).toEqual([{
+        name: 'dsh-connect-workbuddy',
+        version: '5.32.0',
+        publishedAt,
+        readyAt: expectedReadyAt,
+      }])
+      expect(result.stderr).toContain('dsh-connect-workbuddy@5.32.0')
+      expect(result.stderr).toMatch(/大约还需 \d+ 小时|about \d+ hour/)
+      expect(result.stderr).toMatch(/没有自动重试/)
+      expect(result.stderr).toMatch(/no automatic retry happens here/)
+    } finally {
+      vi.unstubAllGlobals()
+      forgetReleaseBlockerMemory()
+    }
   })
 
   it.each([

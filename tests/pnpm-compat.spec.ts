@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { classifyPnpmFailure, pluginArgsFor } from '../src/pnpm-compat.ts'
+import { localizeBilingual } from '../src/client/market-data.ts'
 
 // The store layer is read from the environment pnpm would obey, so a host that
 // relocated its store (PNPM_CONFIG_STORE_DIR, as DSH Desktop users often do)
@@ -221,7 +222,24 @@ describe('classifyPnpmFailure', () => {
     // Unscoped, and a registry mounted under a path prefix: two segments
     // before `/-/` are not automatically a scope.
     expect(classifyPnpmFailure('[ERR_PNPM_FETCH_404] GET https://artifactory.example/api/npm/npm-remote/lodash/-/lodash-4.17.21.tgz: Not Found - 404')?.message)
-      .toContain('（lodash）')
+      .toContain('lodash 4.17.21')
+  })
+
+  it('says "the route has not synced it yet" for a missing download, not "delete the ghost line"', () => {
+    // Real: the Tencent mirror listed dshmarket 1.81.1 an hour after it was
+    // published but 404ed its tarball, and the market's own update told the
+    // user to delete `dshmarket` from package.json by hand.
+    const lag = classifyPnpmFailure('ERR_PNPM_FETCH_404  GET https://mirrors.cloud.tencent.com/npm/dshmarket/-/dshmarket-1.81.1.tgz: Not Found - 404')
+    expect(lag?.code).toBe('fetch-404')
+    expect(lag?.pkg).toBe('dshmarket-1.81.1.tgz')
+    expect(lag?.message).toContain('dshmarket 1.81.1')
+    expect(lag?.message).toContain('还没同步')
+    expect(lag?.message).not.toContain('幽灵依赖')
+    expect(classifyPnpmFailure('[ERR_PNPM_FETCH_404] GET https://registry.npmjs.org/@types%2Fretry/-/retry-0.12.0.tgz: Not Found - 404')?.message)
+      .toContain('@types/retry 0.12.0')
+    // The package document itself missing is still the ghost-entry sentence.
+    expect(classifyPnpmFailure('ERR_PNPM_FETCH_404  GET https://registry.npmjs.org/gone-pkg: Not Found - 404')?.message)
+      .toContain('幽灵依赖')
   })
 
   it('names a patch that no longer applies, and says the package went in unpatched (#222)', () => {
@@ -555,8 +573,27 @@ The lockfile contains entries that the active policies reject.`)
     expect(flake?.message).toContain('重放整个依赖树')
     expect(classifyPnpmFailure('GET https://registry.npmjs.org/x error (ERR_PNPM_FETCH_503)')?.code).toBe('transient-network')
     expect(classifyPnpmFailure('connect ETIMEDOUT 140.82.112.10:443')?.code).toBe('transient-network')
+    // pnpm 11's undici uses its own codes; a Release-asset fetch that times
+    // out is the same momentary failure as ETIMEDOUT (#1325).
+    expect(classifyPnpmFailure('TypeError: fetch failed\n  caused by: UND_ERR_CONNECT_TIMEOUT: Connect Timeout Error')?.code).toBe('transient-network')
+    expect(classifyPnpmFailure('UND_ERR_SOCKET: other side closed')?.code).toBe('transient-network')
     // Permanent shapes must NOT read as transient: retrying doubles the pain.
     expect(classifyPnpmFailure('[ERR_PNPM_FETCH_404] GET https://registry.npmjs.org/ghost: Not Found - 404')?.code).toBe('fetch-404')
+  })
+
+  it('names the direct github.com download when a Release asset times out (#1325)', () => {
+    const failure = classifyPnpmFailure([
+      'GET https://github.com/HKUSTDial/DeepSeek-Ducktor/releases/download/v1.2.3/deepseek-ducktor-1.2.3.tgz error (UND_ERR_CONNECT_TIMEOUT). Will retry in 10 seconds. 2 retries left.',
+      'TypeError: fetch failed',
+    ].join('\n'))
+    expect(failure?.code).toBe('transient-network')
+    // The asset URL is handed to pnpm unchanged, so the region's GitHub
+    // proxies never see it; switching Download region would not help.
+    expect(failure?.message).toContain('GitHub Release')
+    expect(failure?.message).toContain('直连')
+    expect(failure?.message).toContain('能访问 GitHub')
+    expect(failure?.message).not.toContain('改成')
+    expect(failure?.message).not.toContain('switch Download region')
   })
 
   it('points at Download region → Global when the China npm mirror resets a tarball (#926)', () => {
@@ -1428,5 +1465,85 @@ describe('a pnpm run the host stopped for silence (#817)', () => {
     expect(failed?.code).toBe('pnpm-stalled')
     expect(failed?.message).toContain('pnpm 10 分钟没有任何输出')
     expect(failed?.message).not.toContain('依赖')
+  })
+})
+
+describe('git remote network and proxy failures (#1090)', () => {
+  // Exact production diagnostic from #1090: git exit 128 because the configured
+  // local HTTP proxy was not running.
+  const PROXY_REFUSED = "fatal: unable to access 'https://github.com/Yuuyuko-uu/dsh-feiyu-mood/': Failed to connect to github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server"
+
+  it('classifies a git proxy connection failure and names the host and proxy', () => {
+    const failure = classifyPnpmFailure(PROXY_REFUSED, 128)
+    expect(failure?.code).toBe('git-network-failed')
+    expect(failure?.recoverable).toBe(false)
+    expect(failure?.message).toContain('github.com')
+    expect(failure?.message).toContain('127.0.0.1')
+    const zh = localizeBilingual(failure!.message, 'zh')
+    const en = localizeBilingual(failure!.message, 'en')
+    expect(zh).toMatch(/代理.*127\.0\.0\.1/)
+    expect(zh).not.toContain('Check your proxy')
+    expect(en).toMatch(/proxy 127\.0\.0\.1/i)
+    expect(en).not.toContain('代理')
+  })
+
+  it('decodes Desktop operation-error JSON carrying the git diagnostic', () => {
+    const wrapped = JSON.stringify({ code: 'operation-error', diagnostic: `${PROXY_REFUSED}\n` })
+    const failure = classifyPnpmFailure(wrapped, 128)
+    expect(failure?.code).toBe('git-network-failed')
+    expect(failure?.message).toContain('127.0.0.1')
+  })
+
+  it('classifies proxy failures without a named proxy address', () => {
+    const failure = classifyPnpmFailure(
+      "fatal: unable to access 'https://github.com/o/r.git/': Received HTTP code 502 from proxy after CONNECT",
+      128,
+    )
+    expect(failure?.code).toBe('git-network-failed')
+    expect(localizeBilingual(failure!.message, 'zh')).toContain('代理')
+    expect(localizeBilingual(failure!.message, 'en')).toMatch(/proxy/i)
+
+    const unresolved = classifyPnpmFailure(
+      "fatal: unable to access 'https://github.com/o/r.git/': Could not resolve proxy: proxy.local.",
+      128,
+    )
+    expect(unresolved?.code).toBe('git-network-failed')
+    expect(unresolved?.message).toContain('proxy.local')
+    expect(unresolved?.message).not.toContain('proxy.local.')
+  })
+
+  it('classifies non-proxy git connection, DNS and TLS failures', () => {
+    const cases = [
+      "fatal: unable to access 'https://github.com/o/r/': Failed to connect to github.com port 443 after 21045 ms: Connection timed out",
+      "fatal: unable to access 'https://github.com/o/r/': Could not resolve host: github.com",
+      "fatal: unable to access 'https://github.com/o/r/': Recv failure: Connection was reset",
+      "fatal: unable to access 'https://github.com/o/r/': OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to github.com:443",
+    ]
+    for (const sample of cases) {
+      const failure = classifyPnpmFailure(sample, 128)
+      expect(failure?.code, sample).toBe('git-network-failed')
+      expect(failure?.recoverable).toBe(false)
+      expect(failure?.message).toContain('github.com')
+      expect(localizeBilingual(failure!.message, 'zh')).toMatch(/检查网络/)
+      expect(localizeBilingual(failure!.message, 'en')).toMatch(/Check your network/i)
+    }
+  })
+
+  it('never echoes credentials embedded in a remote URL or proxy string', () => {
+    const secret = "fatal: unable to access 'https://alice:top-secret-token@github.com/o/r/': Failed to connect to github.com:443 over proxy http://bob:proxy-pass@127.0.0.1:7890 after 0 ms: Could not connect to server"
+    const failure = classifyPnpmFailure(secret, 128)
+    expect(failure?.code).toBe('git-network-failed')
+    expect(failure?.message).toContain('github.com')
+    expect(failure?.message).toContain('127.0.0.1:7890')
+    expect(failure?.message).not.toContain('top-secret-token')
+    expect(failure?.message).not.toContain('proxy-pass')
+    expect(failure?.message).not.toContain('alice')
+    expect(failure?.message).not.toContain('bob')
+  })
+
+  it('does not misclassify HTTP status errors or generic remote access failures', () => {
+    expect(classifyPnpmFailure('ERR_PNPM_GIT_FETCH  fatal: unable to access the remote', 1)).toBeNull()
+    expect(classifyPnpmFailure("fatal: unable to access 'https://github.com/o/r/': The requested URL returned error: 403", 128)).toBeNull()
+    expect(classifyPnpmFailure("fatal: unable to access 'https://github.com/o/r/': The requested URL returned error: 404", 128)).toBeNull()
   })
 })

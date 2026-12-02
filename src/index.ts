@@ -13,7 +13,6 @@ import { admissionFacts, setRequestGateSource, setTrustedHostsSource } from './h
 import { setLauncherInstallAnchorSource } from './dsh-install.ts'
 import { mountMarketRoutes, type HostPluginActivation, type MarketConfig, type MarketHost } from './routes.ts'
 import { installDesktopMarketSettings, installMarketSettings } from './settings.ts'
-import { MAX_AUTO_REPAIR_ATTEMPTS } from './pending-updates.ts'
 import { observeStartupRepair } from './startup-repair-report.ts'
 import type { AgentsServiceLike } from './agents.ts'
 import { modelAccess, registerFindPlugin, setModelAccess, type CommandsServiceLike, type LlmLike, type ModelSelectionLike } from './find-plugin.ts'
@@ -34,8 +33,8 @@ export const name = 'dsh-market'
  */
 const PENDING_UPDATE_REPAIR_DELAY_MS = 8_000
 
-/** Optional cordis.yml configuration; profile defaults to `web`. */
-export type Config = Partial<Pick<MarketConfig, 'profile' | 'allowRestart' | 'maxSnapshots' | 'buildEnv'>>
+/** Optional cordis.yml configuration; profile defaults to `web`. `findPluginCommand: false` keeps `/find-plugin` out of the slash menu. */
+export type Config = Partial<Pick<MarketConfig, 'profile' | 'allowRestart' | 'maxSnapshots' | 'buildEnv'>> & { findPluginCommand?: boolean }
 
 /** A field the form may edit; newer hosts hand one back as a live reference (#1144). */
 const editable = <S>(schema: S): S => (schema as { extra(key: string, value: unknown): S }).extra('volatile', true)
@@ -49,6 +48,7 @@ export const Config = z.object({
   region: z.string().loose(),
   allowRestart: editable(z.boolean().loose()),
   maxSnapshots: editable(z.number().loose()),
+  findPluginCommand: z.boolean().loose(),
   buildEnv: z.dict(z.any()).loose().extra('default', undefined),
 }).loose()
 
@@ -427,17 +427,19 @@ export function apply(ctx: Context, config?: Config): void {
         host.effect(() => {
           const restoreTrustedHosts = useTrustedHosts(ctx)
           const startupRepair = observeStartupRepair(profileName, profileDir(profileName, profileDirectory))
-          const disposeRoutes = mountMarketRoutes(host, { ...resolved, startupRepair: startupRepair.read }, runtime, agentsLookupOf(ctx))
+          const disposeRoutes = mountMarketRoutes(host, {
+            ...resolved, startupRepair: startupRepair.read, dismissStartupRepair: startupRepair.dismiss,
+          }, runtime, agentsLookupOf(ctx))
           let started = false
           const repairTimer = setTimeout(() => {
             started = true
             void runtime.repairPendingUpdates().then(report => {
               startupRepair.finish(report)
-              if (report.reinstalled.length === 0 && report.failed.length === 0) return
-              const abandoned = report.abandoned.length === 0
-                ? ''
-                : `, ${String(report.abandoned.length)} given up on after ${String(MAX_AUTO_REPAIR_ATTEMPTS)} starts — reinstall from Settings → Plugins: ${report.abandoned.join(', ')}`
-              console.warn(`dsh-market: ${String(report.reinstalled.length)} interrupted update(s) reinstalled, ${String(report.failed.length)} still pending${abandoned}`)
+              // Exhausted updates are logged once by the journal and remain visible in Tasks.
+              const pending = report.failed.filter(entry => entry.cause !== 'abandoned').length
+              if (report.reinstalled.length > 0 || pending > 0) {
+                console.warn(`dsh-market: ${String(report.reinstalled.length)} interrupted update(s) reinstalled, ${String(pending)} still pending`)
+              }
             }, () => { startupRepair.finish() })
           }, PENDING_UPDATE_REPAIR_DELAY_MS)
           repairTimer.unref?.()
@@ -558,7 +560,10 @@ export function apply(ctx: Context, config?: Config): void {
 
   // `/find-plugin` in the chat. Only hosts that ship the command registry
   // (dsh-commands) offer it; on an older host this never runs and nothing
-  // else depends on it.
+  // else depends on it. `findPluginCommand: false` opts out of it entirely,
+  // for operators who keep the slash menu short; the market's own AI search is
+  // unaffected.
+  if (valueOf(config?.findPluginCommand) === false) return
   ctx.inject(['commands'], (commandsCtx: Context) => {
     const commands = (commandsCtx as unknown as { commands: CommandsServiceLike }).commands
     ;(commandsCtx as unknown as MarketEffectHost).effect(

@@ -25,11 +25,6 @@ interface ManagedResult {
     /** One more plain sentence for the user, appended to the failure's account. */
     note?: string;
     /**
-     * The host replaced the running market itself during this call: the
-     * instance that asked is already disposed (see `updateInPlace`).
-     */
-    selfSwapped?: boolean;
-    /**
      * The host loaded the new build into the running process itself (HMR):
      * `applied`, not `restart-required`. The old module is gone from memory, so
      * the update route must not say "restart to apply".
@@ -58,6 +53,12 @@ export interface ManagedBundleRow {
     source?: string;
     /** How `updateBundle` can replace it; absent when it cannot. */
     update?: 'registry' | 'git';
+    /**
+     * What older managers (0.14.x) say instead of `update`: whether `updateBundle`
+     * accepts the row. Only registry-spec rows under their own name are ever
+     * `true` there, so it stands for `update: 'registry'` and nothing else (#909).
+     */
+    updatable?: boolean;
 }
 export interface OfficialPluginManagerLike {
     installBundle(spec: string, options?: {
@@ -78,6 +79,20 @@ export interface OfficialPluginManagerLike {
     }): Promise<ManagedUpdateResult>;
     /** Used with `updateBundle` to learn which bundles it can replace (`update`). */
     listBundles?(): Promise<ManagedBundleRow[]>;
+    /** Read-only registry and compatibility checks, including the profile's version exemptions. */
+    listVersions?(name: string, options: {
+        registry?: string;
+    }): Promise<{
+        status: 'listed';
+        registry: string | null;
+        versions: readonly {
+            version: string;
+            incompatible?: unknown;
+        }[];
+    } | {
+        status: 'refused';
+        reason: string;
+    }>;
 }
 /**
  * What a user can actually do when the market cannot perform an operation on
@@ -96,6 +111,7 @@ interface UpdateContext {
     packageManager?: HostPackageManager | null;
     /** Told when the market starts or ends a pnpm child of its own (the self-update overlay). */
     onOwnChild?: (running: boolean) => void;
+    canStartOverlay: (requestId: string | undefined) => boolean;
     /**
      * The Git commit's package version, for a Git bundle's in-place update: the
      * host demands the exact version the spec will install, and a commit's

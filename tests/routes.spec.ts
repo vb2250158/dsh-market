@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dump } from 'js-yaml'
-import { mountMarketRoutes, type MarketHost } from '../src/routes.ts'
+import { mountMarketRoutes, type MarketConfig, type MarketHost } from '../src/routes.ts'
 import { sameOrigin } from '../src/http.ts'
 import { readMarketState, writeMarketState } from '../src/hot.ts'
 import { configurePersistentLog, readPersistentLog } from '../src/log.ts'
@@ -48,7 +48,7 @@ const HOST = '127.0.0.1:3080'
  * Mount the market routes against a stub host. The returned `routes` map is
  * keyed by path so tests can invoke each handler directly.
  */
-function mount(commandRuntime?: PluginCommandRuntime): { host: MarketHost; routes: Map<string, RouteHandler> } {
+function mount(commandRuntime?: PluginCommandRuntime, config: Partial<MarketConfig> = {}): { host: MarketHost; routes: Map<string, RouteHandler> } {
   const routes = new Map<string, RouteHandler>()
   const host: MarketHost = {
     webServer: {
@@ -66,7 +66,7 @@ function mount(commandRuntime?: PluginCommandRuntime): { host: MarketHost; route
   // whatever machine runs the suite. Two tests here put a DIRECTORY at that
   // path on purpose (an unreadable state file), and the probe's write landed
   // in the middle of them — an EEXIST nobody could reproduce locally (#1144).
-  mountMarketRoutes(host, { profile: 'web', region: 'global' }, commandRuntime)
+  mountMarketRoutes(host, { profile: 'web', region: 'global', ...config }, commandRuntime)
   return { host, routes }
 }
 
@@ -451,6 +451,34 @@ describe('body validation — 400 contracts', () => {
     } finally { npm.mockRestore(); now.mockRestore() }
   })
 
+  it('keeps catalog pages in order and on the generation that supplied their first page', async () => {
+    const path = '/dsh-market/registry'
+    const plugins = Array.from({ length: 513 }, (_, i) => ({
+      npm: `plugin-${i}`, name: `Plugin ${i}`, owner: 'acme', url: `https://github.com/acme/plugin-${i}`,
+      category: 'workflow', description: {}, install: '', added: '2026-11-13',
+    }))
+    const original = { updated: 'first', count: plugins.length, categories: {}, plugins }
+    const registry = vi.spyOn(registryApi, 'loadRegistry').mockResolvedValue(original)
+    const read = (query = '') => hit(routes, path, { method: 'GET', url: path + query, host: HOST })
+    try {
+      expect(jsonBody(await read()).registry).toEqual(original)
+      const first = jsonBody(await read('?page=0'))
+      expect(first).toMatchObject({ page: 0, pages: 3, snapshot: expect.any(String) })
+      const next = { ...original, updated: 'next', plugins: [...plugins].reverse() }
+      registry.mockResolvedValue(next)
+      const newer = jsonBody(await read('?page=0'))
+      expect(newer.snapshot).not.toBe(first.snapshot)
+      expect(newer.registry).toMatchObject({ updated: 'next' })
+      const second = jsonBody(await read(`?page=1&snapshot=${first.snapshot}`))
+      const last = jsonBody(await read(`?page=2&snapshot=${first.snapshot}`))
+      expect(first.registry).toMatchObject({ updated: 'first', plugins: plugins.slice(0, 256) })
+      expect(second.registry).toMatchObject({ updated: 'first', plugins: plugins.slice(256, 512) })
+      expect(last.registry).toMatchObject({ updated: 'first', plugins: plugins.slice(512) })
+      expect((await read('?page=1&snapshot=unknown')).status).toBe(409)
+      expect((await read(`?page=3&snapshot=${first.snapshot}`)).status).toBe(400)
+    } finally { registry.mockRestore() }
+  })
+
   it('identifies the GitHub release displayed by the catalog and rejects a changed revision per item', async () => {
     const url = 'https://github.com/acme/plugin-a'
     const tarball = `${url}/releases/download/v1.0.0/plugin.tgz`
@@ -819,6 +847,37 @@ describe('GET /dsh-market/backup — a failure says why (#55)', () => {
     const res = await hit(routes, '/dsh-market/backup', { method: 'GET', url: '/dsh-market/backup', host: HOST })
     expect(res.status).toBe(200)
     expect(JSON.parse(res.body).files.length).toBeGreaterThan(0)
+  })
+})
+
+describe('POST /dsh-market/startup-repair/dismiss (#1333)', () => {
+  const path = '/dsh-market/startup-repair/dismiss'
+  const body = { name: '@example/plugin', repairId: 'older-repair' }
+  const report = { id: 'boot', revision: 2, checking: false, entries: [] }
+
+  it('returns the current report after passing the exact record identity to Desktop', async () => {
+    const dismissStartupRepair = vi.fn()
+    const startupRepair = vi.fn(() => report)
+    const desktop = mount(undefined, { startupRepair, dismissStartupRepair }).routes
+    const response = await hit(desktop, path, post(path, body))
+    expect(response.status).toBe(200)
+    expect(response.json()).toEqual({ ok: true, startupRepair: report })
+    expect(dismissStartupRepair).toHaveBeenCalledWith(body.name, body.repairId)
+    expect(dismissStartupRepair).toHaveBeenCalledBefore(startupRepair)
+  })
+
+  it('checks the method, origin, host capability and record identity before dismissal', async () => {
+    const dismissStartupRepair = vi.fn()
+    const desktop = mount(undefined, { startupRepair: () => report, dismissStartupRepair }).routes
+    expect((await hit(routes, path, post(path, body))).status).toBe(404)
+    const get = await hit(desktop, path, { method: 'GET', url: path })
+    expect(get.status).toBe(405)
+    expect(get.headers.allow).toBe('POST')
+    expect((await hit(desktop, path, { ...post(path, body), origin: 'http://other.example' })).status).toBe(403)
+    for (const invalid of [null, { ...body, name: '../plugin' }, { ...body, repairId: ' ' }, { name: body.name }]) {
+      expect((await hit(desktop, path, post(path, invalid))).status).toBe(400)
+    }
+    expect(dismissStartupRepair).not.toHaveBeenCalled()
   })
 })
 
@@ -1896,6 +1955,8 @@ describe('what the organization turned off, as the routes report it', () => {
     policy({ comments: false, externalImages: false })
     const restricted = await hit(routes, '/dsh-market/registry', { method: 'GET', url: '/dsh-market/registry' })
     expect(jsonBody(restricted).policy).toEqual({ externalImages: false, comments: false })
+    const paged = await hit(routes, '/dsh-market/registry', { method: 'GET', url: '/dsh-market/registry?page=0' })
+    expect(jsonBody(paged)).toMatchObject({ page: 0, pages: 1, policy: { externalImages: false, comments: false } })
   })
 
   it('never tells the page where a bundle\'s package file sits on this machine', async () => {
@@ -1911,5 +1972,29 @@ describe('what the organization turned off, as the routes report it', () => {
     policy({ mirrors: { githubProxy: 'https://gh.acme.internal/proxy' } })
     const status = await hit(routes, '/dsh-market/status', { method: 'GET', url: '/dsh-market/status' })
     expect(jsonBody(status)).toMatchObject({ githubProxyManaged: true, githubProxyByPolicy: true })
+  })
+})
+
+describe('a route that cannot be registered takes the ones before it with it (#1309)', () => {
+  it('undoes what it already registered before the failure escapes', () => {
+    const live = new Map<string, RouteHandler>()
+    let attempts = 0
+    const host: MarketHost = {
+      webServer: {
+        register(route) {
+          attempts += 1
+          if (attempts === 2) throw new Error(`duplicate exact route "${route.path}"`)
+          live.set(route.path, route.handler)
+          return () => { live.delete(route.path) }
+        },
+      },
+      loader: { entries: () => [] },
+      plugin: () => ({ await: async () => undefined, dispose: async () => undefined }),
+    }
+
+    expect(() => mountMarketRoutes(host, { profile: 'web', profileDirectory: dir, region: 'global' })).toThrow(/duplicate exact route/)
+
+    expect(attempts).toBeGreaterThan(1)
+    expect([...live.keys()]).toEqual([])
   })
 })
