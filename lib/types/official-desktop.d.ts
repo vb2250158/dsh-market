@@ -43,7 +43,9 @@ export interface ManagedUpdateResult {
         target?: string;
     };
     /** Present when the install failed after the old version was removed: the old version's reinstall. */
-    restore?: ManagedResult;
+    restore?: ManagedResult & {
+        stage?: string;
+    };
 }
 /** The part of one `listBundles` row the in-place update decision reads. */
 export interface ManagedBundleRow {

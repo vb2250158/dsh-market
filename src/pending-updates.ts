@@ -26,6 +26,7 @@ import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from '
 import { dirname, join } from 'node:path'
 import { logEvent } from './log.ts'
 import { readInstalledManifest, readInstalledVersion, readManifestDeps, readProfileBundles } from './profile.ts'
+import { compareVersions } from './updates.ts'
 
 /** One removal that has not been answered by a settled install. */
 export interface PendingUpdate {
@@ -333,7 +334,7 @@ function managerSucceeded(result: { application: string }): boolean {
  * client-only package has no bundle layer to be listed in, and demanding the
  * row of one would reinstall it on every start.
  */
-function composed(profile: string, profileDirectory: string, name: string): boolean {
+export function isPackageComposed(profile: string, profileDirectory: string, name: string): boolean {
   if (!Object.hasOwn(readManifestDeps(profile, profileDirectory), name)) return false
   const manifest = readInstalledManifest(profile, name, profileDirectory)
   const dsh = (manifest as { dsh?: { bundle?: unknown } } | null)?.dsh
@@ -394,27 +395,37 @@ export async function repairInterruptedUpdates(options: RepairOptions): Promise<
   report.recordIds = new Map(pending.map(entry => [entry.name, entry.id]))
   for (const entry of pending) {
     const installed = readInstalledVersion(options.profile, entry.name, options.profileDirectory)
-    const settled = composed(options.profile, options.profileDirectory, entry.name)
+    const settled = isPackageComposed(options.profile, options.profileDirectory, entry.name)
     // Settled means every half agrees: the build is on disk, the profile
     // declares it, and a bundle-layer package is listed as one. "On disk but
     // no longer composed" is the interrupted removal itself, so it falls
-    // through to the reinstall.
-    if (installed !== null && settled && (entry.to === '' || installed === entry.to || installed === entry.from)) {
+    // through to the reinstall. A later update that already moved an upgrade
+    // past `entry.to` (e.g. a self-update overlay or manual upgrade, #1356)
+    // has also fulfilled the interrupted update, so retire the record cleanly.
+    const surpassedTarget = installed !== null && entry.to !== ''
+      && (entry.from === '' || (compareVersions(entry.to, entry.from) ?? 0) >= 0)
+      && (compareVersions(installed, entry.to) ?? -1) >= 0
+    if (installed !== null && settled && (entry.to === '' || installed === entry.to || installed === entry.from || surpassedTarget)) {
       journal.finish(entry.id)
       report.finished.push(entry.name)
       continue
     }
+    if (entry.attempts >= MAX_AUTO_REPAIR_ATTEMPTS) {
+      journal.reportAbandoned(entry.id, report)
+      continue
+    }
     if (installed !== null && settled) {
+      const reason = `installed version ${installed} is neither ${entry.from || 'the previous build'} nor ${entry.to || 'the requested build'}`
       journal.bump(entry.id)
+      if (entry.attempts + 1 >= MAX_AUTO_REPAIR_ATTEMPTS) {
+        journal.reportAbandoned(entry.id, report, reason)
+        continue
+      }
       report.failed.push({
         name: entry.name,
         cause: 'version-changed',
-        reason: `installed version ${installed} is neither ${entry.from || 'the previous build'} nor ${entry.to || 'the requested build'}`,
+        reason,
       })
-      continue
-    }
-    if (entry.attempts >= MAX_AUTO_REPAIR_ATTEMPTS) {
-      journal.reportAbandoned(entry.id, report)
       continue
     }
     const spec = entry.to === '' ? entry.spec : `${entry.name}@${entry.to}`
@@ -461,7 +472,7 @@ export async function repairInterruptedUpdates(options: RepairOptions): Promise<
           // loaded: nothing is broken and nothing is left to repair, so this
           // is neither a refusal nor a reason to count toward giving up. The
           // user can run the update again from the market.
-          if (entry.from !== '' && after === entry.from && composed(options.profile, options.profileDirectory, entry.name)) {
+          if (entry.from !== '' && after === entry.from && isPackageComposed(options.profile, options.profileDirectory, entry.name)) {
             journal.finish(entry.id)
             report.failed.push({
               name: entry.name,
@@ -479,7 +490,7 @@ export async function repairInterruptedUpdates(options: RepairOptions): Promise<
         // this manager failed at the application stage, which is the step
         // that writes `dsh.profile.bundles` (#928). Finishing here cleared
         // the record for a package the host still would not compose.
-        if (!composed(options.profile, options.profileDirectory, entry.name)) {
+        if (!isPackageComposed(options.profile, options.profileDirectory, entry.name)) {
           cause = 'not-composed'
           throw new Error(withCode(`the desktop app wrote ${after} but did not compose it — no dsh.profile.bundles row`, lastCode))
         }

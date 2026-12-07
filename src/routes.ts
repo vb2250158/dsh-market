@@ -777,7 +777,9 @@ export function mountMarketRoutes(
     journal: drainJournal,
     bootId: BOOT_ID,
     log: (level, event, detail) => logEvent(level, event, detail),
-    abortMutation: () => commands.cancelActive(),
+    abortMutation: reason => reason === 'dispose' && commands.cancelForDispose !== undefined
+      ? commands.cancelForDispose()
+      : commands.cancelActive(),
   })
   /**
    * Whether this host runs pnpm itself and so takes the market's own options
@@ -2976,10 +2978,36 @@ export function mountMarketRoutes(
       writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`)
       const errors: { name: string; error: string }[] = []
       let installed = 0
-      for (const [name, spec] of retryDependencies) {
+      let activeRunPlugin = runPlugin
+      let runtimeHandoffs = 0
+      const MAX_RUNTIME_HANDOFFS = 8
+      for (let index = 0; index < retryDependencies.length; index += 1) {
+        const [name, spec] = retryDependencies[index]!
         const target = /^(?:file|link|github|git\+|https?):/.test(spec) ? spec : `${name}@${spec}`
+        let item: InstallResult | null = null
         try {
-          const item = await runPlugin(config.profile, ['add', target])
+          item = await activeRunPlugin(config.profile, ['add', target])
+          // #1358: HMR can reload the market itself mid-restore, disposing the
+          // runtime closure held by this in-flight loop. Hand off to the newly
+          // mounted runtime for the same profile instead of failing the rest of
+          // the backup against a disposed runtime.
+          while (item.runtimeDisposed === true && runtimeHandoffs < MAX_RUNTIME_HANDOFFS) {
+            const replacement = await commandRuntime?.waitForReplacement?.(activeRunPlugin)
+            if (replacement === null || replacement === undefined || replacement === activeRunPlugin) break
+            runtimeHandoffs += 1
+            activeRunPlugin = replacement
+            logEvent('warn', 'restore', `market runtime was reloaded during restore; continuing from ${name} on the new runtime`)
+            item = await activeRunPlugin(config.profile, ['add', target])
+          }
+          if (item.runtimeDisposed === true) {
+            const remaining = retryDependencies.slice(index)
+            const reason = `宿主重载或停止了插件市场，未能继续安装此插件（共 ${String(remaining.length)} 个未安装）。请重启 DSH 后重新导入备份。 / The host reloaded or stopped the market before this plugin could be installed (${String(remaining.length)} remaining). Restart DSH and restore the backup again.`
+            logEvent('warn', 'restore', `aborted restore after runtime disposal with ${String(remaining.length)} plugin(s) not attempted`)
+            for (const [pendingName] of remaining) {
+              errors.push({ name: pendingName, error: reason })
+            }
+            break
+          }
           if (item.exitCode === 0 && !item.timedOut && !item.cancelled
             && existsSync(join(activeProfileDir, 'node_modules', name, 'package.json'))) {
             installed += 1
@@ -2988,8 +3016,10 @@ export function mountMarketRoutes(
               current.dsh ??= {}
               current.dsh.profile ??= {}
               current.dsh.profile.bundles ??= []
-              if (!current.dsh.profile.bundles.includes(name)) current.dsh.profile.bundles.push(name)
-              writeFileSync(manifestFile, `${JSON.stringify(current, null, 2)}\n`)
+              if (!current.dsh.profile.bundles.includes(name)) {
+                current.dsh.profile.bundles.push(name)
+                writeFileSync(manifestFile, `${JSON.stringify(current, null, 2)}\n`)
+              }
             }
             continue
           }
@@ -2997,9 +3027,13 @@ export function mountMarketRoutes(
         } catch (error) {
           errors.push({ name, error: error instanceof Error ? error.message : String(error) })
         }
-        const current = JSON.parse(readFileSync(manifestFile, 'utf8')) as typeof manifest
-        if (current.dependencies !== undefined) delete current.dependencies[name]
-        writeFileSync(manifestFile, `${JSON.stringify(current, null, 2)}\n`)
+        if (item?.wroteNothing !== true) {
+          const current = JSON.parse(readFileSync(manifestFile, 'utf8')) as typeof manifest
+          if (current.dependencies !== undefined && Object.hasOwn(current.dependencies, name)) {
+            delete current.dependencies[name]
+            writeFileSync(manifestFile, `${JSON.stringify(current, null, 2)}\n`)
+          }
+        }
       }
       if (installed === 0 && retryDependencies.length > 0) {
         restored.rollback()
@@ -6832,6 +6866,7 @@ export function mountMarketRoutes(
           return
         }
         let switchedCheckout: string | undefined
+        let updateLanded = false
         try {
           const read = await readAdmittedJsonBody<{
             name?: unknown
@@ -8219,6 +8254,7 @@ export function mountMarketRoutes(
               rollbackUnavailable?: string
             } | undefined
             if (ok) {
+              updateLanded = true
               invalidateUpdates()
               // Remembered, not just reported: the listing recomputes
               // activation on every page load and would otherwise call this
@@ -8230,11 +8266,17 @@ export function mountMarketRoutes(
               const staleModule = wasLive && result.liveSwap !== true
               if (staleModule) replacedWhileLive.add(name)
               else replacedWhileLive.delete(name)
-              activation = {
-                [name]: activationAfterReplace(
-                  verifyActivation(config.profile, name, liveNames(), activeProfileDir, disabled.has(name)),
-                  staleModule,
-                ),
+              if (!disposed) {
+                try {
+                  activation = {
+                    [name]: activationAfterReplace(
+                      verifyActivation(config.profile, name, liveNames(), activeProfileDir, disabled.has(name)),
+                      staleModule,
+                    ),
+                  }
+                } catch {
+                  // The host disposed this market context while reloading the updated plugin (#1360).
+                }
               }
               const after = assessProfile(config.profile, activeProfileDir)
               const risks = introducedRisks(compatibilityBefore, after)
@@ -8498,6 +8540,10 @@ export function mountMarketRoutes(
           const message = error instanceof Error ? error.message : String(error)
           if (!inProbe()) host.logger?.warn(`[dsh-market] update failed: ${message}`)
           logEvent('error', 'update', `route error: ${message}`)
+          if (updateLanded && disposed) {
+            sendJson(response, 200, { ok: true, marketReloaded: true })
+            return
+          }
           sendJson(response, 500, { error: message })
         } finally {
           if (switchedCheckout !== undefined) startCheckoutRepair(switchedCheckout)
@@ -10425,6 +10471,24 @@ export function mountMarketRoutes(
     })),
   ]
 
+  /**
+   * Undo the module-level state and timers created before the route table.
+   *
+   * `buildRouteTable()` throws when another plugin already owns a path, and the
+   * host then treats this mount as failed: it never calls the disposer below.
+   * Anything set up in the body before the table therefore has to be released
+   * here too, or it outlives a market that never finished starting (#1364).
+   */
+  const releasePreamble = (): void => {
+    updateNotifications.dispose()
+    // Release Agent maintenance holds before the routes disappear. This is the
+    // disposer half of the single-finally + disposer guarantee (#411): an
+    // unloaded market must never leave an Agent parked behind a hold.
+    drainCoordinator.dispose()
+    setBuildEnvSource(previousBuildEnvSource)
+    configurePersistentLog(null)
+  }
+
   let disposers: (() => void)[]
   try {
     disposers = buildRouteTable()
@@ -10434,7 +10498,17 @@ export function mountMarketRoutes(
     // after the market is stopped (answering 401 instead of 404), and the
     // next start collides with the market's own leftovers — only a host
     // restart cleared it (#1309).
+    //
+    // The routes are not the only thing that stays live: the background update
+    // check keeps its 30s timer (it went on querying and writing to the
+    // profile's `log.ndjson` past DISPOSED, once a minute, until the host
+    // exited) and the persistent log stayed bound to this profile, so the next
+    // mount inherited a log owned by a market that had already failed. Both
+    // are released by the same code the disposer runs, not a second copy of it
+    // that can drift (#1364).
+    releasePreamble()
     for (const dispose of [...settledRoutes].reverse()) dispose()
+    void Promise.all([discoveryManifests.dispose(), githubDiscoveryManifests.dispose()])
     throw error
   }
 
@@ -10449,13 +10523,7 @@ export function mountMarketRoutes(
     stopHeartbeat()
     checkoutRepairRound = undefined
     if (checkoutRepairTimer !== undefined) clearTimeout(checkoutRepairTimer)
-    updateNotifications.dispose()
-    // Release Agent maintenance holds before the routes disappear. This is the
-    // disposer half of the single-finally + disposer guarantee (#411): an
-    // unloaded market must never leave an Agent parked behind a hold.
-    drainCoordinator.dispose()
-    setBuildEnvSource(previousBuildEnvSource)
-    configurePersistentLog(null)
+    releasePreamble()
     for (const dispose of disposers) dispose()
     await Promise.all([discoveryManifests.dispose(), githubDiscoveryManifests.dispose()])
   }

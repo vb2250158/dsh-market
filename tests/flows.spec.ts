@@ -1645,6 +1645,89 @@ describe('backup and restore (#55)', () => {
     expect(restored.json.unportable).toEqual([{ name: 'dev-plugin', spec: 'link:/Users/rudy/dev/dev-plugin' }])
     expect(installedSpec('dsh-loop')).toBe('^1.0.0')
   })
+
+  it('hands off the per-plugin restore loop to a remounted runtime after HMR disposal (#1358)', async () => {
+    const exported = await bed.dispatch('GET', '/dsh-market/backup')
+    const backupManifest = exported.json.files.find((file: { path: string }) => file.path === 'package.json')
+    backupManifest.json.dependencies = { 'dsh-one': '^1.0.0', 'dsh-two': '^1.0.0', 'dsh-three': '^1.0.0' }
+    backupManifest.json.dsh = { profile: { bundles: ['dsh-one', 'dsh-two', 'dsh-three'] } }
+    for (const pkg of ['dsh-one', 'dsh-two', 'dsh-three']) {
+      fake.npm[pkg] = { latest: '1.0.0', versions: { '1.0.0': { manifest: { dsh: {}, main: 'lib/index.js' }, artifacts: ['lib/index.js'] } } }
+    }
+
+    let disposed = false
+    const secondRunnerCalls: string[][] = []
+    const replacementRunner = async (profile: string, argv: string[]) => {
+      secondRunnerCalls.push(argv)
+      return await runDshPlugin(profile, argv)
+    }
+    const restoreBed = createTestbed({}, {
+      runPlugin: async (profile, argv) => {
+        if (argv[0] === 'install') return { exitCode: 127, timedOut: false, stdout: '', stderr: 'unsupported', cancelled: false, wroteNothing: true }
+        if (disposed) return { exitCode: 127, timedOut: false, stdout: '', stderr: 'official desktop plugin runtime is disposed', cancelled: false, wroteNothing: true, runtimeDisposed: true }
+        const res = await runDshPlugin(profile, argv)
+        if (argv[1]?.startsWith('dsh-one@')) disposed = true
+        return res
+      },
+      waitForReplacement: async () => replacementRunner,
+      probePnpm: () => Promise.resolve(true),
+      provisionPnpm: () => Promise.resolve({ ok: true }),
+      cancelActive: () => false,
+    })
+
+    try {
+      const restored = await restoreBed.dispatch('POST', '/dsh-market/restore', { backup: exported.json })
+      expect(restored.status).toBe(200)
+      expect(restored.json.errors).toEqual([])
+      expect(installedSpec('dsh-one')).toBe('^1.0.0')
+      expect(installedSpec('dsh-two')).toBe('^1.0.0')
+      expect(installedSpec('dsh-three')).toBe('^1.0.0')
+      expect(secondRunnerCalls).toEqual([['add', 'dsh-two@^1.0.0'], ['add', 'dsh-three@^1.0.0']])
+    } finally {
+      restoreBed.dispose()
+    }
+  })
+
+  it('aborts the restore loop cleanly with an actionable message if no replacement runtime mounts after disposal (#1358)', async () => {
+    const exported = await bed.dispatch('GET', '/dsh-market/backup')
+    const backupManifest = exported.json.files.find((file: { path: string }) => file.path === 'package.json')
+    backupManifest.json.dependencies = { 'dsh-one': '^1.0.0', 'dsh-two': '^1.0.0', 'dsh-three': '^1.0.0' }
+    backupManifest.json.dsh = { profile: { bundles: ['dsh-one', 'dsh-two', 'dsh-three'] } }
+    for (const pkg of ['dsh-one', 'dsh-two', 'dsh-three']) {
+      fake.npm[pkg] = { latest: '1.0.0', versions: { '1.0.0': { manifest: { dsh: {}, main: 'lib/index.js' }, artifacts: ['lib/index.js'] } } }
+    }
+
+    let disposed = false
+    const seenAdds: string[] = []
+    const restoreBed = createTestbed({}, {
+      runPlugin: async (profile, argv) => {
+        if (argv[0] === 'install') return { exitCode: 127, timedOut: false, stdout: '', stderr: 'unsupported', cancelled: false, wroteNothing: true }
+        if (argv[0] === 'add') seenAdds.push(argv[1] ?? '')
+        if (disposed) return { exitCode: 127, timedOut: false, stdout: '', stderr: 'official desktop plugin runtime is disposed', cancelled: false, wroteNothing: true, runtimeDisposed: true }
+        const res = await runDshPlugin(profile, argv)
+        if (argv[1]?.startsWith('dsh-one@')) disposed = true
+        return res
+      },
+      waitForReplacement: async () => null,
+      probePnpm: () => Promise.resolve(true),
+      provisionPnpm: () => Promise.resolve({ ok: true }),
+      cancelActive: () => false,
+    })
+
+    try {
+      const restored = await restoreBed.dispatch('POST', '/dsh-market/restore', { backup: exported.json })
+      expect(restored.status).toBe(200)
+      expect(installedSpec('dsh-one')).toBe('^1.0.0')
+      // Stopped after hitting disposal on dsh-two: never tried dsh-three against the dead runtime.
+      expect(seenAdds).toEqual(['dsh-one@^1.0.0', 'dsh-two@^1.0.0'])
+      expect(restored.json.errors).toHaveLength(2)
+      expect(restored.json.errors.map((e: { name: string }) => e.name)).toEqual(['dsh-two', 'dsh-three'])
+      expect(restored.json.errors[0].error).toContain('2')
+      expect(restored.json.errors[0].error).not.toContain('official desktop plugin runtime is disposed')
+    } finally {
+      restoreBed.dispose()
+    }
+  })
 })
 
 describe('install flow', () => {
@@ -3497,6 +3580,21 @@ describe('update flow — no npm publishing required', () => {
     expect(adds).toHaveLength(1)
   })
 
+  it('does not dispatch a rollback when Desktop cannot start the requested update', async () => {
+    advanceNpmLatest('1.2.0')
+    bed.dispose()
+    const directory = profileDir('web')
+    const runtime = createOfficialDesktopRuntime(() => undefined, 'web', directory)
+    const calls = vi.spyOn(runtime, 'runPlugin')
+    bed = createTestbed({}, runtime)
+
+    const result = await bed.dispatch('POST', '/dsh-market/update', { name: 'dsh-loop' })
+
+    expect(result.status).toBe(502)
+    const mutations = calls.mock.calls.map(([, args]) => args).filter(([command]) => command !== 'store')
+    expect(mutations).toEqual([['add', 'dsh-loop@1.2.0']])
+  })
+
   it('does not try to restore a profile pnpm refused for release-age (#919)', async () => {
     // Desktop's manager DID run pnpm; pnpm then exited 1 on
     // ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION without writing anything.
@@ -4549,7 +4647,10 @@ describe('update flow — no npm publishing required', () => {
     expect(fake.calls.some(call => call.some(arg => /themer@(latest|9\.9\.9)/.test(arg)))).toBe(false)
   })
 
-  it('re-resolves a floating git spec with `add` on a host that refuses `update` (#786)', async () => {
+  it.each([
+    'git+https://gitea.example.com/me/themer.git',
+    'github:example/collection#stock-stable&path:/plugins/themer',
+  ])('re-resolves %s through the official desktop update route (#786, #1362)', async target => {
     // The official desktop profile's in-process manager takes exactly
     // `add <target>` or `remove <target>` and answers anything else with exit
     // 127 (official-desktop.ts). The in-place re-resolve above went out as
@@ -4564,11 +4665,10 @@ describe('update flow — no npm publishing required', () => {
     // commit alone, while `pnpm add <that identical spec>` re-resolved it to
     // the new HEAD. So the re-resolve is expressible as `add <spec>`, which
     // this host does take.
-    const gitea = 'git+https://gitea.example.com/me/themer.git'
-    fake.repos[gitea] = { name: 'themer', manifest: { dsh: {}, main: 'index.js' }, artifacts: ['index.js'] }
+    fake.repos[target] = { name: 'themer', manifest: { dsh: {}, main: 'index.js' }, artifacts: ['index.js'] }
     const manifestPath = join(profileDir('web'), 'package.json')
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-    manifest.dependencies = { ...(manifest.dependencies ?? {}), themer: gitea }
+    manifest.dependencies = { ...(manifest.dependencies ?? {}), themer: target }
     writeFileSync(manifestPath, JSON.stringify(manifest))
     mkdirSync(join(profileDir('web'), 'node_modules', 'themer'), { recursive: true })
     writeFileSync(
@@ -4603,10 +4703,10 @@ describe('update flow — no npm publishing required', () => {
     const updated = await bed.dispatch('POST', '/dsh-market/update', { name: 'themer' })
     expect(updated.status).toBe(200)
     expect(fake.calls.at(-1)?.[0], 'this host takes `add`; `update` is refused before pnpm runs').toBe('add')
-    expect(fake.calls.at(-1)).toContain(gitea)
+    expect(fake.calls.at(-1)).toContain(target)
     expect(fake.calls.some(call => call[0] === 'update')).toBe(false)
     // Still an in-place re-resolve: the remote stays the source.
-    expect(installedSpec('themer')).toBe(gitea)
+    expect(installedSpec('themer')).toBe(target)
     const ran = fake.calls.map(call => call.join(' ')).join('\n')
     expect(ran).not.toContain('themer@latest')
   })
@@ -12551,6 +12651,63 @@ describe('a pinned install is judged on its own release, not on latest (#581)', 
     expect(answer.status, JSON.stringify(answer.json)).toBe(200)
     expect(answer.json).toMatchObject({ ok: true, marketReloaded: true })
     expect(installedSpec('dsh-loop')).toBe('^1.0.0')
+  })
+
+  it('keeps an applied update as succeeded with marketReloaded when HMR unloads the market mid-update (#1360)', async () => {
+    const pkg = { dsh: {}, main: 'lib/index.js' }
+    fake.npm['dsh-loop'] = {
+      latest: '1.0.0',
+      versions: {
+        '1.0.0': { manifest: pkg, artifacts: ['lib/index.js'] },
+        '2.0.0': { manifest: pkg, artifacts: ['lib/index.js'] },
+      },
+    }
+    expect((await bed.dispatch('POST', '/dsh-market/install', { url: 'https://github.com/o/dsh-loop', version: '1.0.0' })).status).toBe(200)
+    fake.npm['dsh-loop']!.latest = '2.0.0'
+    const oldTime = new Date(Date.now() - 72 * 3_600_000).toISOString()
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({
+      version: '2.0.0',
+      'dist-tags': { latest: '2.0.0' },
+      versions: { '1.0.0': { version: '1.0.0' }, '2.0.0': { version: '2.0.0' } },
+      time: { '1.0.0': oldTime, '2.0.0': oldTime },
+    }), { status: 200 })))
+
+    const cancelActive = vi.fn(() => true)
+    const cancelForDispose = vi.fn(() => false)
+    let updateBed!: ReturnType<typeof createTestbed>
+    updateBed = createTestbed({ desktopHost: true }, {
+      runPlugin: async (profile, argv) => {
+        const res = await runDshPlugin(profile, argv)
+        if (argv[0] === 'add' && argv[1]?.startsWith('dsh-loop@2.0.0')) {
+          // Simulate host HMR unloading the market right before updateBundle resolves `applied`.
+          updateBed.dispose()
+          updateBed.loaderEntries.push({
+            options: { id: 'other' },
+            get fiber() {
+              throw new Error('cannot get required service "loader" in inactive context')
+            },
+          } as never)
+          return { ...res, exitCode: 0, cancelled: false, liveSwap: true }
+        }
+        return res
+      },
+      probePnpm: () => Promise.resolve(true),
+      provisionPnpm: () => Promise.resolve({ ok: true }),
+      cancelActive,
+      cancelForDispose,
+    }, agentsService([]))
+
+    try {
+      const answer = await updateBed.dispatch('POST', '/dsh-market/update', { name: 'dsh-loop', busyPolicy: 'drain' })
+      expect(answer.status, JSON.stringify(answer.json)).toBe(200)
+      expect(answer.json).toMatchObject({ ok: true, marketReloaded: true })
+      expect(answer.json.cancelled).toBeUndefined()
+      expect(answer.json.failureCode).toBeUndefined()
+      expect(cancelActive).not.toHaveBeenCalled()
+      expect(cancelForDispose).toHaveBeenCalledTimes(1)
+    } finally {
+      updateBed.dispose()
+    }
   })
 })
 
