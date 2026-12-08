@@ -3529,7 +3529,7 @@ describe('MarketSection (jsdom)', () => {
       expect(screen.queryByRole('button', { name: new RegExp(en.updateAll) })).toBeNull()
     })
 
-    it('says the time is unknown when the server does not know it', async () => {
+    it('shows an unverified safety check, not a countdown, when the end is unknown (#1363)', async () => {
       stubFetch({
         '/dsh-market/installed': { profile: 'desktop', installed: { 'dsh-loop': '^1.0.0' }, live: [] },
         '/dsh-market/updates': { updates: { 'dsh-loop': row({ profileBlocked: { ...blocked, readyAt: null } }) } },
@@ -3537,7 +3537,11 @@ describe('MarketSection (jsdom)', () => {
       render(<MarketSection {...props()} />)
       await screen.findByText('dsh-loop')
       fireEvent.click(screen.getByRole('button', { name: /Installed/ }))
-      expect(await screen.findByText(/has passed the safety wait \(time unknown\)/)).toBeTruthy()
+      expect(await screen.findByText(/Publication time or the safety-wait duration could not be verified.*Export the log/)).toBeTruthy()
+      expect(screen.getByText('Update blocked')).toBeTruthy()
+      expect(screen.queryByText(en.profileBlockedBeside)).toBeNull()
+      expect(screen.queryByRole('button', { name: rowUpdateName })).toBeNull()
+      expect(screen.queryByRole('button', { name: new RegExp(en.updateAll) })).toBeNull()
     })
 
     it('does not start queued updates while the wait holds, and says why', async () => {
@@ -3643,7 +3647,7 @@ describe('MarketSection (jsdom)', () => {
       // The batch stopped at the refusal, as before.
       expect(sent()).toEqual(['dsh-w'])
       fireEvent.click(screen.getByRole('button', { name: /Installed/ }))
-      expect(await screen.findByText(en.profileBlockedBeside)).toBeTruthy()
+      expect(await screen.findByText('Update blocked')).toBeTruthy()
       expect(screen.queryByText(/Updates wait until dsh-mobile-plugin 0\.5\.71/)).toBeNull()
 
       fireEvent.click(await screen.findByRole('button', { name: new RegExp(en.updateAll) }))
@@ -5114,6 +5118,46 @@ describe('MarketSection (jsdom)', () => {
       expect(panel, 'the failed row did not open the panel').toBeTruthy()
       fireEvent.click(within(panel as HTMLElement).getByRole('button', { name: en.opClear }))
       await waitFor(() => expect(localStorage.getItem('dshm-settled-v1')).toBeNull())
+    })
+
+    it('drops prior-boot done rows automatically once the host restarts while keeping actionable failures (#1372)', async () => {
+      const now = Date.now()
+      localStorage.setItem('dshm-settled-v1', JSON.stringify([
+        { id: 'op-old-done', kind: 'install', name: 'dsh-old-done', state: 'done', boot: 'boot-old', settledAt: now - 5_000 },
+        { ...failedInstall, boot: 'boot-old', settledAt: now - 5_000 },
+      ]))
+      stubFetch({
+        '/dsh-market/status': {
+          active: false,
+          pnpm: true,
+          boot: 'boot-new',
+          installed: {},
+          drainOperations: [],
+          drainHistory: [
+            {
+              at: now - 5_000,
+              id: 'boot-old-drain-1',
+              kind: 'install',
+              name: 'host-old-done',
+              state: 'succeeded',
+              agentsAtStart: 0,
+              agentsAtEnd: 0,
+            },
+          ],
+        },
+      })
+      render(<MarketSection {...props()} />)
+      await screen.findByText('dsh-loop')
+      // Once status reports `boot-new`, the old `done` row is pruned from storage and UI.
+      await waitFor(() => {
+        const stored = JSON.parse(localStorage.getItem('dshm-settled-v1') ?? '[]') as Array<{ id: string }>
+        expect(stored.map(row => row.id)).toEqual([failedInstall.id])
+      })
+      fireEvent.click(screen.getByRole('button', { name: en.opTitle }))
+      const panel = document.querySelector('[class*="opPanel"]') as HTMLElement
+      expect(panel.textContent).toContain('dsh-loop')
+      expect(panel.textContent).not.toContain('dsh-old-done')
+      expect(panel.textContent).not.toContain('host-old-done')
     })
   })
 
@@ -12098,9 +12142,8 @@ describe('recently added Discover row (#780)', () => {
       render(<MarketSection {...props()} />)
       const row = (await screen.findByRole('region', { name: en.recentlyAdded })).querySelector<HTMLElement>('#dshm-recent-grid')!
       const tick = () => act(() => { vi.advanceTimersByTime(10_000) })
-      tick(); expect(calls).toEqual(['by510'])
-      tick(); expect(calls).toEqual(['by510', 'by510']) // reaches the end (left = 600)
-      tick(); expect(calls.at(-1)).toBe('to0') // wraps to the start
+      tick(); expect(calls).toEqual(['to600']) // full viewport page to the end (left = 600)
+      tick(); expect(calls).toEqual(['to600', 'to0']) // wraps back to the start
       calls.length = 0
       fireEvent.mouseEnter(row); tick(); tick(); expect(calls).toEqual([])
       fireEvent.mouseLeave(row); tick(); expect(calls).toHaveLength(1)
@@ -12315,10 +12358,11 @@ describe('recently added Discover row (#780)', () => {
     expect(row).not.toContain('overflow:hidden')
     expect(row).toContain('scrollbar-width:thin')
     expect(row).not.toContain('scrollbar-width:none')
+    expect(row).toContain('scroll-snap-type:x mandatory')
     const tiles = rule('recentRow > *')
     expect(tiles).toContain('flex:0 0 auto')
-    expect(tiles).toContain('/ 2.6)')
-    expect(tiles).toContain('min-width:260px')
+    expect(tiles).toContain('calc((100% - 16px) / 3)')
+    expect(tiles).toContain('scroll-snap-align:start')
     const collapsed = rule('recentRow.recentCollapsed')
     expect(collapsed).toContain('overflow:hidden')
   })

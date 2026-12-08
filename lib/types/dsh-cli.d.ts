@@ -270,6 +270,14 @@ export interface PluginCommandRuntime {
     /** Whether this host can execute an immutable rollback add target. */
     supportsExactRollbackTarget?(target: string): boolean;
     /**
+     * Queue build-script approvals reported by the host plugin manager
+     * (`pendingBuilds` on dsh 0.2.3+) to forward on the next `installBundle` or
+     * `updateBundle` retry (`approvedBuilds`).
+     */
+    approveBuilds?(names: readonly string[]): void;
+    /** Whether the host manager recently reported `name` in `pendingBuilds`. */
+    hasPendingBuild?(name: string): boolean;
+    /**
      * Wait for a newly mounted replacement runtime for the same profile after
      * this runtime was disposed mid-sequence (for example, an HMR reload during
      * backup restore, #1358). Returns the replacement's `runPlugin`, or null if
@@ -524,7 +532,7 @@ export declare const BOOT_ID: string;
  * `#<ref>&path:/packages/x` — is admitted by `isSafePluginTarget` instead.
  */
 export declare const TARGET_RE: RegExp;
-/** A managed add may also carry one canonical GitHub commit and subdirectory. */
+/** A managed add may also carry one canonical GitHub or pinned HTTPS git commit and subdirectory. */
 export declare function acceptsManagedAddTarget(target: string): boolean;
 /**
  * Whether one plugin target is safe to hand to a spawned pnpm.
