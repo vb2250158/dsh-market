@@ -441,6 +441,8 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			uninstall: "卸载",
 			confirmRemove: "确认卸载？",
 			uninstalling: "卸载中…",
+			removeDeclaration: "移除声明",
+			removeDeclarationFailed: "未能确认移除结果。市场没收到有效回复。请刷新列表后重试。",
 			uninstallConfirmDesc: "将从当前 profile 中移除该插件。",
 			uninstallLibraryConfirmDesc: "删除这个依赖库后，使用它的插件可能无法启动。",
 			restartHint: "重启方式：关闭当前 dsh 进程后重新运行（例如 dsh web）",
@@ -1013,12 +1015,18 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			brokenPluginBody: "DSH 正在运行时无法更新，而更新前的版本也已经损坏。为避免下次启动卡住，市场把它从 profile 里移除。插件目录还在原处，退出 DSH 后重新安装即可。",
 			brokenPluginTitleCancelled: "{0} 取消更新后被移除了",
 			brokenPluginBodyCancelled: "取消时，旧版本已被清掉一部分。为避免下次启动卡住，市场把它从 profile 里移除。插件目录还在原处，重新安装即可；若再次失败，先退出 DSH 再装。",
+			brokenPluginRemovedTitle: "{0} 的声明已被移除",
+			brokenPluginRemovedBody: "找不到可加载的插件文件。市场已移除两处安装声明。启动时会跳过这两处记录。残留的插件目录和补丁行已保留。可从市场重装。若重启后无法启动，请检查 cordis.patch.yml，清理该插件的残留行。",
 			brokenPluginAction: "查找这个插件",
 			brokenPluginDismiss: "不再显示这条",
 			viewReplacement: "查看替代品",
 			installReplacement: "安装替代品",
 			replacementHint: "目录建议改用",
 			groupNew: "新建分组",
+			groupOrganize: "按类别整理",
+			groupOrganizing: "正在整理…",
+			groupOrganizeHint: "把未分组插件按目录分类归组，同名分组会并入",
+			groupOrganizeEmpty: "没有可整理的插件",
 			groupNamePh: "分组名称",
 			groupRename: "重命名",
 			groupDelete: "删除分组",
@@ -1484,6 +1492,8 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			uninstall: "Uninstall",
 			confirmRemove: "Uninstall?",
 			uninstalling: "Uninstalling…",
+			removeDeclaration: "Remove declaration",
+			removeDeclarationFailed: "The market could not confirm removal. It did not get a valid reply. Refresh the list and try again.",
 			uninstallConfirmDesc: "This removes the plugin from the current profile.",
 			uninstallLibraryConfirmDesc: "Removing this library may stop plugins that use it from starting.",
 			restartHint: "To restart: stop the current dsh process and run it again (e.g. dsh web)",
@@ -2056,12 +2066,18 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			brokenPluginBody: "The running DSH blocked the update, and the version it was replacing was already damaged. The market removed it from the profile so the next start does not fail. Its directory is untouched — quit DSH and install it again.",
 			brokenPluginTitleCancelled: "{0} was removed after an update was cancelled",
 			brokenPluginBodyCancelled: "The update was cancelled after the old version had been partly cleared. The market removed it from the profile so the next start does not fail. Its directory is untouched — install it again; if that fails, quit DSH first.",
+			brokenPluginRemovedTitle: "{0}'s declaration was removed",
+			brokenPluginRemovedBody: "The market could not find loadable plugin files. It removed both declarations so DSH skips those entries at startup. Any leftover plugin folder and patch rows were kept. You can reinstall from the market. If DSH fails to start after a restart, check cordis.patch.yml and remove any leftover rows for this plugin.",
 			brokenPluginAction: "Find this plugin",
 			brokenPluginDismiss: "Stop showing this",
 			viewReplacement: "View replacement",
 			installReplacement: "Install replacement",
 			replacementHint: "Catalog suggests",
 			groupNew: "New group",
+			groupOrganize: "Group by category",
+			groupOrganizing: "Organizing…",
+			groupOrganizeHint: "Group ungrouped plugins by catalog category. Groups with the same name are merged.",
+			groupOrganizeEmpty: "Nothing to organize",
 			groupNamePh: "Group name",
 			groupRename: "Rename",
 			groupDelete: "Delete group",
@@ -2527,6 +2543,8 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			uninstall: "アンインストール",
 			confirmRemove: "アンインストールしますか？",
 			uninstalling: "アンインストール中…",
+			removeDeclaration: "宣言削除",
+			removeDeclarationFailed: "削除を確認できませんでした。マーケットが有効な応答を受け取れませんでした。一覧を更新して再試行してください。",
 			uninstallConfirmDesc: "現在の profile からこのプラグインを削除します。",
 			uninstallLibraryConfirmDesc: "この依存ライブラリを削除すると、それを使うプラグインが起動できなくなることがあります。",
 			restartHint: "再起動の方法：現在の dsh プロセスを終了してから再実行してください（例：dsh web）",
@@ -3098,12 +3116,18 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			brokenPluginBody: "DSH の動作中は更新できず、更新前の版もすでに破損していました。次回の起動が止まらないよう、マーケットはこれを profile から削除しました。プラグインのディレクトリはそのまま残っています。DSH を終了してからインストールし直してください。",
 			brokenPluginTitleCancelled: "{0} は更新がキャンセルされたため削除されました",
 			brokenPluginBodyCancelled: "キャンセルされた時点で、古い版はすでに一部が消去されていました。次回の起動が止まらないよう、マーケットはこれを profile から削除しました。プラグインのディレクトリはそのまま残っています。インストールし直してください。再び失敗する場合は、先に DSH を終了してからインストールしてください。",
+			brokenPluginRemovedTitle: "{0} の宣言を削除しました",
+			brokenPluginRemovedBody: "読み込めるプラグインファイルが見つかりません。マーケットは起動時に使う宣言を 2 か所から削除しました。残っていたフォルダーとパッチ行は保持されます。マーケットから再インストールできます。再起動後に DSH が起動できない場合は、cordis.patch.yml に残ったこのプラグインの行を確認して削除してください。",
 			brokenPluginAction: "このプラグインを探す",
 			brokenPluginDismiss: "この通知を今後表示しない",
 			viewReplacement: "代替を見る",
 			installReplacement: "代替をインストール",
 			replacementHint: "カタログのおすすめの代替",
 			groupNew: "新しいグループ",
+			groupOrganize: "カテゴリ別に整理",
+			groupOrganizing: "整理中…",
+			groupOrganizeHint: "未グループのプラグインをカタログのカテゴリ別にまとめます。同じ名前のグループがあれば統合します。",
+			groupOrganizeEmpty: "整理できるプラグインはありません",
 			groupNamePh: "グループ名",
 			groupRename: "名前を変更",
 			groupDelete: "グループを削除",
@@ -15522,6 +15546,24 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 				setHotNames((names) => names.filter((entry) => entry !== name));
 				setRefreshNames((names) => names.filter((entry) => entry !== name));
 			}, []);
+			const doRemoveDeclaration = (0, react.useCallback)((name) => {
+				setRemovingName(name);
+				setInstallError(null);
+				return fetch(api("/dsh-market/remove-declaration"), {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ name })
+				}).then(async (res) => {
+					const body = await res.json();
+					if (res.ok && body?.ok === true) refreshInstalled();
+					else setInstallError(typeof body?.error === "string" ? body.error : t("removeDeclarationFailed"));
+				}).catch(() => setInstallError(t("removeDeclarationFailed"))).finally(() => setRemovingName(null));
+			}, [
+				refreshInstalled,
+				setInstallError,
+				setRemovingName,
+				t
+			]);
 			const doUninstall = (0, react.useCallback)((name, confirmAgentsRunning = false, preferReject = false) => {
 				setRemoveConfirm(null);
 				setInstallError(null);
@@ -15635,6 +15677,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 				closeNotes,
 				dismissBrokenPlugin,
 				doCancel,
+				doRemoveDeclaration,
 				doRestart,
 				doSourceMigration,
 				doUninstall,
@@ -16528,6 +16571,124 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 		const HostSwitch = optionalComponent("Switch");
 		const HostCheckbox = optionalComponent("Checkbox");
 		const HostMenuItemButton = optionalComponent("MenuItemButton");
+		//#endregion
+		//#region src/client/market-category-groups.ts
+		/**
+		* "Group by category" (#898, first stage): one click files the plugins that
+		* are still under "Ungrouped" into groups named after their catalog category.
+		*
+		* This is deliberately NOT a background rule. The plan is computed from the
+		* list on screen, applied once through the ordinary group route, and never
+		* re-applied when a new plugin is installed or after the user moves a plugin
+		* by hand. Memberships and names stay ordinary `state.json` groups — nothing
+		* here is persisted separately.
+		*
+		* Themes are left out of the plan: the market's group switch may hold at most
+		* one theme, so a "Themes" group would be rejected by the same route that
+		* enforces that rule. The category name is looked up in the catalog's own
+		* bilingual labels, so a group created in one UI language is recognized by
+		* its label aliases after the user switches languages; a group the user
+		* renamed matches no label and is therefore never touched or renamed.
+		*/
+		/** Same alphabet the group route accepts (see src/groups.ts). */
+		const GROUP_NAME_MAX = 40;
+		const GROUP_NAME_ILLEGAL = /[^\p{L}\p{N}_ -]+/gu;
+		/**
+		* Turn a catalog label into a name the group route accepts. Catalog labels
+		* are prose ("AI & ML", "Tools / SDK"), while a group name allows only
+		* letters, digits, spaces, `_` and `-`; dropping the rest keeps the click
+		* from failing on a label the catalog itself thinks is fine.
+		*/
+		function groupNameForLabel(label) {
+			const cleaned = label.replace(GROUP_NAME_ILLEGAL, " ").replace(/\s+/gu, " ").trim().slice(0, GROUP_NAME_MAX).trim();
+			return cleaned === "" ? null : cleaned;
+		}
+		/** Every non-empty label a category carries, in catalog order. */
+		function categoryLabels(categories, id) {
+			const labels = categories?.[id];
+			if (labels === void 0) return [];
+			return Object.values(labels).filter((value) => typeof value === "string" && value.trim() !== "");
+		}
+		/**
+		* The category's name in the active language, falling back to English and
+		* then to whatever the catalog does have. Null means the catalog carries no
+		* readable name for the category — the plugins stay ungrouped rather than
+		* getting an internal id as a group name.
+		*/
+		function categoryLabel(categories, id, lang) {
+			const labels = categories?.[id];
+			if (labels === void 0) return null;
+			for (const key of [
+				lang,
+				"en",
+				...Object.keys(labels)
+			]) {
+				const value = labels[key];
+				if (typeof value === "string" && value.trim() !== "") return value;
+			}
+			return null;
+		}
+		/**
+		* Compute the changes one "Group by category" click would make. Empty means
+		* there is nothing to do (no ungrouped plugin has a usable catalog category).
+		*
+		* Rules, in order:
+		* - only names present in `ungrouped` (a plugin the user moved by hand is not
+		*   touched);
+		* - no catalog entry, an empty category list, a theme, or a category with no
+		*   readable label stays ungrouped;
+		* - an existing group whose name equals the category's label in ANY catalog
+		*   language is merged into (this is what keeps a group created before a UI
+		*   language switch from being duplicated); a group the user renamed matches
+		*   no label and is left alone;
+		* - otherwise the group is created with the label in the active language.
+		*/
+		function planCategoryGroups(input) {
+			const buckets = /* @__PURE__ */ new Map();
+			for (const name of input.ungrouped) {
+				if (input.themes.has(name)) continue;
+				const spec = input.installed[name];
+				if (spec === void 0) continue;
+				const entry = catalogEntryForInstalled(input.plugins, name, String(spec), input.repoIdentities?.[name], input.repoHints?.[name]);
+				if (entry === void 0) continue;
+				const categoryId = pluginCategories(entry)[0];
+				if (categoryId === void 0) continue;
+				const label = categoryLabel(input.categories, categoryId, input.lang);
+				if (label === null) continue;
+				const groupName = groupNameForLabel(label);
+				if (groupName === null) continue;
+				const bucket = buckets.get(groupName);
+				if (bucket === void 0) buckets.set(groupName, {
+					members: [name],
+					categoryIds: [categoryId]
+				});
+				else {
+					bucket.members.push(name);
+					if (!bucket.categoryIds.includes(categoryId)) bucket.categoryIds.push(categoryId);
+				}
+			}
+			const plans = /* @__PURE__ */ new Map();
+			for (const [bucketName, bucket] of buckets) {
+				const aliases = /* @__PURE__ */ new Set();
+				for (const categoryId of bucket.categoryIds) for (const label of categoryLabels(input.categories, categoryId)) {
+					const normalized = groupNameForLabel(label);
+					if (normalized !== null) aliases.add(normalized);
+				}
+				const existingName = Object.hasOwn(input.groups, bucketName) ? bucketName : input.groupOrder.find((name) => aliases.has(name) && Object.hasOwn(input.groups, name));
+				const target = existingName ?? bucketName;
+				const planned = plans.get(target);
+				if (planned === void 0) {
+					const members = existingName === void 0 ? [] : [...input.groups[existingName] ?? []];
+					for (const member of bucket.members) if (!members.includes(member)) members.push(member);
+					plans.set(target, {
+						name: target,
+						members,
+						create: existingName === void 0
+					});
+				} else for (const member of bucket.members) if (!planned.members.includes(member)) planned.members.push(member);
+			}
+			return [...plans.values()];
+		}
 		//#endregion
 		//#region src/client/download-stats.ts
 		const validCount = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
@@ -17781,7 +17942,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 		*/
 		/** derived display values and the card/row render helpers. */
 		function useMarketRender(c) {
-			const { activations, askRestore, backupRestored, blockToggleName, blockedNameSet, bodyRef, bootId, busyUrl, cancelling, capsOpen, catalogInstalled, catalogPreview, catalogVersionTip, catsOpen, catsSentinel, catsStuck, catsWrapRef, clearStaleFavorites, clearingStale, data, dependencyOnlyNames, doCancel, doGroupAction, doToggle, doUpdate, doUpdateAll, doUseSkin, doneUrls, effectiveDisabledSet, envReady, favoriteStale, favoriteUrlSet, groupOrder, groups, hostBusyNames, hostCompatibility, hotNames, hotUrls, ignoreUpdateNotices, ignoredUpdateSet, installTimes, installed, installedFiles, installedMenuName, installedSort, installedView, lang, localDescriptions, notes, openInHost, openLightbox, openOperations, pendingBackup, pendingDependencies, pluginMenuUrl, progressCurrent, progressDone, progressLine, progressPct, progressPhase, props, qInstalled, quietUpdateSet, records, refreshNames, reminderBatchUpdatableNames, reminderUpdatableNames, removedCount, removingName, repoHints, repoIdentities, restartNames, restartNoticeDismissed, selfName, setAddPanel, setCapsOpen, setCatsStuck, setCommentsFor, setConfirming, setDeletingGroup, setGroupMenuFor, setInstallError, setInstalledMenuName, setPluginMenuUrl, setRemoveConfirm, setRenamingGroup, setStuckExpanded, setTab, setThemePanel, setThemePick, setVisibleCats, skins, stuckExpanded, surface, t, tab, themeSnap, toggleBlock, toggleFavorite, toggleRestart, toggleUpdateExempt, togglingName, updateCheck, updateExemptSet, updatedNames, updates, updatingAll, updatingName, visibleCats } = c;
+			const { activations, askRestore, backupRestored, blockToggleName, blockedNameSet, bodyRef, bootId, busyUrl, cancelling, capsOpen, catalogInstalled, catalogPreview, catalogVersionTip, catsOpen, catsSentinel, catsStuck, catsWrapRef, clearStaleFavorites, clearingStale, data, dependencyOnlyNames, doCancel, doGroupAction, doRemoveDeclaration, doToggle, doUpdate, doUpdateAll, doUseSkin, doneUrls, effectiveDisabledSet, envReady, favoriteStale, favoriteUrlSet, groupOrder, groups, hostBusyNames, hostCompatibility, hotNames, hotUrls, ignoreUpdateNotices, ignoredUpdateSet, installTimes, installed, installedFiles, installedMenuName, installedSort, installedView, lang, localDescriptions, notes, openInHost, openLightbox, openOperations, pendingBackup, pendingDependencies, pluginMenuUrl, progressCurrent, progressDone, progressLine, progressPct, progressPhase, props, qInstalled, quietUpdateSet, records, refreshNames, reminderBatchUpdatableNames, reminderUpdatableNames, removedCount, removingName, repoHints, repoIdentities, restartNames, restartNoticeDismissed, selfName, setAddPanel, setCapsOpen, setCatsStuck, setCommentsFor, setConfirming, setDeletingGroup, setGroupMenuFor, setInstallError, setInstalledMenuName, setPluginMenuUrl, setRemoveConfirm, setRenamingGroup, setStuckExpanded, setTab, setThemePanel, setThemePick, setVisibleCats, skins, stuckExpanded, surface, t, tab, themeSnap, toggleBlock, toggleFavorite, toggleRestart, toggleUpdateExempt, togglingName, updateCheck, updateExemptSet, updatedNames, updates, updatingAll, updatingName, visibleCats } = c;
 			const discoverCatalog = data ?? catalogPreview;
 			const categoryNames = discoverCatalog?.categories;
 			const sessionPendingRestart = doneUrls.length + restartNames.length + removedCount + toggleRestart + (backupRestored ? 1 : 0);
@@ -17962,6 +18123,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 				const favorited = favoriteUrl !== void 0 && favoriteUrlSet.has(favoriteUrl);
 				const removing = removingName === name;
 				const uninstallBusy = removingName !== null || busyUrl !== null || updatingName !== null || hostBusyNames.has(name);
+				const missing = activations[name]?.state === "missing";
 				const spec = String(installed[name] ?? "");
 				const status = updates[name];
 				const localDev = isLocalDev(spec, status);
@@ -17981,6 +18143,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 						if (id === "update-exempt") toggleUpdateExempt(name);
 						if (id === "ignore-boot") ignoreUpdateNotices([name]);
 						if (id === "host-page") hostPage?.();
+						if (id === "remove-declaration" && missing && !uninstallBusy) doRemoveDeclaration(name);
 						if (id === "uninstall" && !uninstallBusy) setRemoveConfirm(name);
 					},
 					align: "end",
@@ -18022,6 +18185,12 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 							type: "separator",
 							id: "uninstall-sep"
 						},
+						...missing ? [{
+							id: "remove-declaration",
+							label: t("removeDeclaration"),
+							danger: true,
+							disabled: uninstallBusy
+						}] : [],
 						{
 							id: "uninstall",
 							label: removing ? t("uninstalling") : t("uninstall"),
@@ -18806,10 +18975,10 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			*/
 			const pendingRefreshNames = (0, react.useMemo)(() => [.../* @__PURE__ */ new Set([...hotNames, ...refreshNames])], [hotNames, refreshNames]);
 			/** Installed plugins the market itself cannot group (#60). */
-			const groupableNames = Object.keys(installed).filter((name) => name !== "dsh-market" && name !== "dshmarket" && !dependencyOnlyNames.has(name));
+			const groupableNames = (0, react.useMemo)(() => Object.keys(installed).filter((name) => name !== "dsh-market" && name !== "dshmarket" && !dependencyOnlyNames.has(name)), [installed, dependencyOnlyNames]);
 			/** Names already inside some group; everything else shows under "ungrouped". */
 			const groupedNames = (0, react.useMemo)(() => new Set(Object.values(groups).flat()), [groups]);
-			const ungroupedNames = groupableNames.filter((name) => !groupedNames.has(name));
+			const ungroupedNames = (0, react.useMemo)(() => groupableNames.filter((name) => !groupedNames.has(name)), [groupableNames, groupedNames]);
 			const groupQuery = qInstalled.trim().toLowerCase();
 			const matchesInstalledQuery = (0, react.useCallback)((name) => {
 				if (groupQuery === "") return true;
@@ -18853,6 +19022,68 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 				installed,
 				repoIdentities,
 				repoHints
+			]);
+			/**
+			* #898 first stage: what one "Group by category" click would do. Pure, so
+			* the button's disabled state and the action it fires always describe the
+			* same set — and only the plugins still under "Ungrouped" are in it.
+			*/
+			const categoryGroupPlan = (0, react.useMemo)(() => planCategoryGroups({
+				ungrouped: ungroupedNames,
+				installed,
+				plugins: data?.plugins ?? [],
+				categories: data?.categories,
+				lang,
+				groups,
+				groupOrder,
+				themes: installedThemeNames,
+				repoIdentities,
+				repoHints
+			}), [
+				data,
+				groups,
+				groupOrder,
+				installed,
+				installedThemeNames,
+				lang,
+				repoHints,
+				repoIdentities,
+				ungroupedNames
+			]);
+			/** True while the click's group requests are still landing. */
+			const [organizingByCategory, setOrganizingByCategory] = (0, react.useState)(false);
+			const canOrganizeByCategory = categoryGroupPlan.length > 0;
+			/**
+			* Apply the plan through the existing group route, one create + one
+			* set-members per group that needs it. The route already validates names,
+			* installed members and the one-theme-per-group rule; this only chooses
+			* what to ask for. Stops at the first refusal so the error banner names the
+			* group that failed instead of several identical failures.
+			*/
+			const doOrganizeByCategory = (0, react.useCallback)(() => {
+				if (organizingByCategory || categoryGroupPlan.length === 0) return;
+				setOrganizingByCategory(true);
+				(async () => {
+					try {
+						for (const item of categoryGroupPlan) {
+							if (item.create && !await doGroupAction({
+								action: "create",
+								name: item.name
+							})) return;
+							if (!await doGroupAction({
+								action: "set-members",
+								name: item.name,
+								members: item.members
+							})) return;
+						}
+					} finally {
+						setOrganizingByCategory(false);
+					}
+				})();
+			}, [
+				categoryGroupPlan,
+				doGroupAction,
+				organizingByCategory
 			]);
 			const openThemePanel = (0, react.useCallback)((group) => {
 				const current = (groups[group] ?? []).find((name) => installedThemeNames.has(name)) ?? null;
@@ -18918,9 +19149,11 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 					},
 					children: updatingAll ? t("updating") : t("updateAll") + " (" + reminderBatchUpdatableNames.length + ")"
 				})] }),
+				canOrganizeByCategory,
 				capabilityDetail,
 				categories,
 				catsExpanded,
+				doOrganizeByCategory,
 				eligibleMarketVersion,
 				groupQuery,
 				hasUpdates,
@@ -18933,6 +19166,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 				onOffSwitch,
 				openThemePanel,
 				orderedInstalledEntries,
+				organizingByCategory,
 				pendingRefreshNames,
 				pendingRestart,
 				pluginCard,
@@ -19530,7 +19764,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 		}
 		//#endregion
 		//#region src/client/client-version.ts
-		const CLIENT_VERSION = "1.87.1-fork.1";
+		const CLIENT_VERSION = "1.87.1-fork.2";
 		/** Numeric x.y.z comparison; prerelease tags are ignored. null if either is not a version. */
 		function compareMarketVersions(a, b) {
 			const parse = (v) => {
@@ -20333,7 +20567,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
 									className: Market_module_css_default.grow,
 									children: [
-										t("staleBanner").replace("{0}", "1.87.1-fork.1").replace("{1}", version ?? ""),
+										t("staleBanner").replace("{0}", "1.87.1-fork.2").replace("{1}", version ?? ""),
 										" ",
 										hostCaps.selfReload || restartEnabled && restartReachable && debuggerLatch === null ? null : t(hostCaps.desktop ? "staleDesktopHint" : "staleManualHint"),
 										reloadingSelf === "failed" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [" ", reloadError !== "" ? reloadError : t(hostCaps.desktop ? "staleDesktopHint" : "staleManualHint")] })
@@ -20494,32 +20728,36 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 						}),
 						tab === "installed" && brokenPluginNames.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 							className: Market_module_css_default.brokenPluginNotice,
-							children: [brokenPluginNames.map((name) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: Market_module_css_default.brokenPluginItem,
-								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: Market_module_css_default.brokenPluginText,
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("b", { children: t(brokenPlugins[name]?.reason === "incomplete-build-cancelled" ? "brokenPluginTitleCancelled" : "brokenPluginTitle").replace("{0}", name) }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t(brokenPlugins[name]?.reason === "incomplete-build-cancelled" ? "brokenPluginBodyCancelled" : "brokenPluginBody") })]
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-										variant: "outline",
-										size: "sm",
-										onClick: () => {
-											setCat("all");
-											setQ(name);
-											setTab("discover");
-										},
-										children: t("brokenPluginAction")
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
-										variant: "ghost",
-										size: "sm",
-										disabled: dismissingBroken.has(name),
-										onClick: () => dismissBrokenPlugin(name),
-										children: t("brokenPluginDismiss")
-									})
-								]
-							}, name)), dismissBrokenError !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							children: [brokenPluginNames.map((name) => {
+								const reason = brokenPlugins[name]?.reason;
+								const [title, body] = reason === "declaration-removed" ? ["brokenPluginRemovedTitle", "brokenPluginRemovedBody"] : reason === "incomplete-build-cancelled" ? ["brokenPluginTitleCancelled", "brokenPluginBodyCancelled"] : ["brokenPluginTitle", "brokenPluginBody"];
+								return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: Market_module_css_default.brokenPluginItem,
+									children: [
+										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+											className: Market_module_css_default.brokenPluginText,
+											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("b", { children: t(title).replace("{0}", name) }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t(body) })]
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+											variant: "outline",
+											size: "sm",
+											onClick: () => {
+												setCat("all");
+												setQ(name);
+												setTab("discover");
+											},
+											children: t("brokenPluginAction")
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+											variant: "ghost",
+											size: "sm",
+											disabled: dismissingBroken.has(name),
+											onClick: () => dismissBrokenPlugin(name),
+											children: t("brokenPluginDismiss")
+										})
+									]
+								}, name);
+							}), dismissBrokenError !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 								className: Market_module_css_default.brokenPluginItem,
 								role: "alert",
 								children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
@@ -21714,6 +21952,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 				left: false,
 				right: false
 			});
+			const arrowsRef = (0, react.useRef)(null);
 			(0, react.useEffect)(() => {
 				const row = rowRef.current;
 				if (row === null) return;
@@ -21734,54 +21973,110 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 				};
 			}, [rowRef]);
 			const [round, setRound] = (0, react.useState)(0);
+			const hasOverflow = edges.left || edges.right;
 			(0, react.useEffect)(() => {
 				const row = rowRef.current;
 				if (row === null) return;
+				const arrows = arrowsRef.current;
 				const behavior = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-				let held = false;
-				let pointer = false;
-				let focus = false;
-				const sync = () => {
-					held = pointer || focus;
+				const isHovered = (el) => {
+					if (el === null) return false;
+					try {
+						return el.matches(":hover");
+					} catch {
+						return false;
+					}
 				};
-				const onEnter = () => {
-					pointer = true;
-					sync();
+				const isFocused = (el) => el !== null && document.activeElement !== null && el.contains(document.activeElement);
+				let pointerRow = isHovered(row);
+				let pointerArrows = isHovered(arrows);
+				let focusRow = isFocused(row);
+				let focusArrows = isFocused(arrows);
+				let timer = null;
+				const isHeld = () => pointerRow || pointerArrows || focusRow || focusArrows || isHovered(row) || isHovered(arrows) || document.hidden;
+				const cancel = () => {
+					if (timer !== null) {
+						clearInterval(timer);
+						timer = null;
+					}
 				};
-				const onLeave = () => {
-					pointer = false;
-					sync();
+				const schedule = () => {
+					cancel();
+					if (isHeld()) return;
+					timer = setInterval(() => {
+						if (isHeld()) return;
+						if (row.scrollWidth - row.clientWidth <= 2) return;
+						const target = nextRecentPageStop(row, 1, true);
+						row.scrollTo({
+							left: target,
+							behavior
+						});
+					}, RECENT_AUTOPLAY_MS);
 				};
-				const onFocusIn = () => {
-					focus = true;
-					sync();
+				const onRowEnter = () => {
+					pointerRow = true;
+					cancel();
 				};
-				const onFocusOut = () => {
-					focus = false;
-					sync();
+				const onRowLeave = () => {
+					pointerRow = false;
+					schedule();
 				};
-				row.addEventListener("mouseenter", onEnter);
-				row.addEventListener("mouseleave", onLeave);
-				row.addEventListener("focusin", onFocusIn);
-				row.addEventListener("focusout", onFocusOut);
-				const timer = setInterval(() => {
-					if (held || document.hidden) return;
-					if (row.scrollWidth - row.clientWidth <= 2) return;
-					const target = nextRecentPageStop(row, 1, true);
-					row.scrollTo({
-						left: target,
-						behavior
-					});
-				}, RECENT_AUTOPLAY_MS);
+				const onRowFocusIn = () => {
+					focusRow = true;
+					cancel();
+				};
+				const onRowFocusOut = (event) => {
+					focusRow = event.relatedTarget instanceof Node && row.contains(event.relatedTarget);
+					if (!focusRow) schedule();
+				};
+				const onArrowsEnter = () => {
+					pointerArrows = true;
+					cancel();
+				};
+				const onArrowsLeave = () => {
+					pointerArrows = false;
+					schedule();
+				};
+				const onArrowsFocusIn = () => {
+					focusArrows = true;
+					cancel();
+				};
+				const onArrowsFocusOut = (event) => {
+					focusArrows = arrows !== null && event.relatedTarget instanceof Node && arrows.contains(event.relatedTarget);
+					if (!focusArrows) schedule();
+				};
+				const onVisibility = () => {
+					if (document.hidden) cancel();
+					else schedule();
+				};
+				row.addEventListener("mouseenter", onRowEnter);
+				row.addEventListener("mouseleave", onRowLeave);
+				row.addEventListener("focusin", onRowFocusIn);
+				row.addEventListener("focusout", onRowFocusOut);
+				arrows?.addEventListener("mouseenter", onArrowsEnter);
+				arrows?.addEventListener("mouseleave", onArrowsLeave);
+				arrows?.addEventListener("focusin", onArrowsFocusIn);
+				arrows?.addEventListener("focusout", onArrowsFocusOut);
+				document.addEventListener("visibilitychange", onVisibility);
+				schedule();
 				return () => {
-					clearInterval(timer);
-					row.removeEventListener("mouseenter", onEnter);
-					row.removeEventListener("mouseleave", onLeave);
-					row.removeEventListener("focusin", onFocusIn);
-					row.removeEventListener("focusout", onFocusOut);
+					cancel();
+					row.removeEventListener("mouseenter", onRowEnter);
+					row.removeEventListener("mouseleave", onRowLeave);
+					row.removeEventListener("focusin", onRowFocusIn);
+					row.removeEventListener("focusout", onRowFocusOut);
+					arrows?.removeEventListener("mouseenter", onArrowsEnter);
+					arrows?.removeEventListener("mouseleave", onArrowsLeave);
+					arrows?.removeEventListener("focusin", onArrowsFocusIn);
+					arrows?.removeEventListener("focusout", onArrowsFocusOut);
+					document.removeEventListener("visibilitychange", onVisibility);
 				};
-			}, [rowRef, round]);
-			if (!edges.left && !edges.right) return null;
+			}, [
+				rowRef,
+				round,
+				hasOverflow
+			]);
+			if (!hasOverflow) return null;
 			const page = (direction) => {
 				const row = rowRef.current;
 				if (row === null) return;
@@ -21793,6 +22088,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 				});
 			};
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+				ref: arrowsRef,
 				className: Market_module_css_default.recentArrows,
 				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
 					type: "button",
@@ -22639,7 +22935,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 		* The Installed tab: list and groups views, update/notes rows, install-task rows and per-plugin menus.
 		*/
 		function InstalledTab({ c }) {
-			const { activations, askRestore, askSourceMigration, assignFor, authoredDescription, batchActions, bootId, busyUrl, cancelCreateGroup, cancelling, catalogInstalled, collapsedGroups, creatingGroup, data, deletingGroup, dependencyOnlyNames, doAssign, doCancel, doCreateGroup, doDeleteGroup, doGroupToggle, doRemoveMember, doToggle, doUpdate, effectiveDisabledSet, groupMenuFor, groupOrder, groupQuery, groups, hostBusyNames, hostCompatibility, hostVersion, ignoredUpdateSet, installTimes, installedBlurb, installedFiles, installedSearchReset, installedSort, installedThemeNames, installedView, lang, matchesInstalledQuery, newGroupName, noteDraft, notes, notingName, onOffSwitch, openAddPanel, openNotes, openThemePanel, orderedInstalledEntries, pendingBackup, progressPct, progressText, qInstalled, removingName, renderInstalledBlockMenu, repoHints, repoIdentities, saveNote, setAddPanel, setAssignFor, setCat, setCollapsedGroups, setConfirming, setCreatingGroup, setDeletingGroup, setGroupMenuFor, setInstalledSort, setInstalledView, setNewGroupName, setNoteDraft, setNotingName, setQ, setQInstalled, setRenamingGroup, setRenamingValue, setShowTheirs, setTab, setWhyOpen, showTheirs, t, toggleCollapsedGroup, toggleUpdateExempt, togglingName, ungroupedNames, unignoreUpdateNotice, updateCheck, updateExemptSet, updatedNames, updates, updatingName, visibleGroupIds, visibleUngrouped, whyOpen } = c;
+			const { activations, askRestore, askSourceMigration, assignFor, authoredDescription, batchActions, bootId, busyUrl, cancelCreateGroup, cancelling, canOrganizeByCategory, catalogInstalled, collapsedGroups, creatingGroup, data, deletingGroup, dependencyOnlyNames, doAssign, doCancel, doCreateGroup, doDeleteGroup, doGroupToggle, doOrganizeByCategory, doRemoveMember, doToggle, doUpdate, effectiveDisabledSet, groupMenuFor, groupOrder, groupQuery, groups, hostBusyNames, hostCompatibility, hostVersion, ignoredUpdateSet, installTimes, installedBlurb, installedFiles, installedSearchReset, installedSort, installedThemeNames, installedView, lang, matchesInstalledQuery, newGroupName, noteDraft, notes, notingName, onOffSwitch, openAddPanel, openNotes, openThemePanel, orderedInstalledEntries, organizingByCategory, pendingBackup, progressPct, progressText, qInstalled, removingName, renderInstalledBlockMenu, repoHints, repoIdentities, saveNote, setAddPanel, setAssignFor, setCat, setCollapsedGroups, setConfirming, setCreatingGroup, setDeletingGroup, setGroupMenuFor, setInstalledSort, setInstalledView, setNewGroupName, setNoteDraft, setNotingName, setQ, setQInstalled, setRenamingGroup, setRenamingValue, setShowTheirs, setTab, setWhyOpen, showTheirs, t, toggleCollapsedGroup, toggleUpdateExempt, togglingName, ungroupedNames, unignoreUpdateNotice, updateCheck, updateExemptSet, updatedNames, updates, updatingName, visibleGroupIds, visibleUngrouped, whyOpen } = c;
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
 				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 					className: Market_module_css_default.installedTopRow,
@@ -22677,7 +22973,14 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 							onChange: setInstalledSort,
 							t
 						}),
-						installedView === "groups" && (creatingGroup ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						installedView === "groups" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [!creatingGroup && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+							variant: "outline",
+							size: "sm",
+							disabled: !canOrganizeByCategory || organizingByCategory,
+							title: canOrganizeByCategory ? t("groupOrganizeHint") : t("groupOrganizeEmpty"),
+							onClick: doOrganizeByCategory,
+							children: organizingByCategory ? t("groupOrganizing") : t("groupOrganize")
+						}), creatingGroup ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 							className: Market_module_css_default.groupCreateInline,
 							onBlur: (event) => {
 								const next = event.relatedTarget;
@@ -22714,7 +23017,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 							size: "sm",
 							onClick: () => setCreatingGroup(true),
 							children: t("groupNew")
-						}))
+						})] })
 					]
 				}),
 				installedView === "groups" ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
@@ -23093,7 +23396,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 												className: Market_module_css_default.depBadge,
 												children: t("deprecatedBadge")
 											})]
-										}), !missing && name !== "dsh-market" && name !== "dshmarket" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										}), (!missing || act?.state === "missing") && name !== "dsh-market" && name !== "dshmarket" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
 											className: Market_module_css_default.irowMenu,
 											children: renderInstalledBlockMenu(name)
 										})]
