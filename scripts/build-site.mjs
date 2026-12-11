@@ -19,7 +19,7 @@ const sponsors = loadSponsors()
 import path from 'node:path'
 import LOCALES from '../site/locales.mjs'
 import { GUIDES, UI, CAP_NAMES, guideBody, reportBody } from './site-content.mjs'
-import { CAT_UI, MIN_PER_CATEGORY, categoryBody } from './site-category.mjs'
+import { CAT_UI, MIN_PER_CATEGORY, categoryBody, categoryItemListLd } from './site-category.mjs'
 import { TESTED_UI, loadTested, testedBody } from './site-tested.mjs'
 
 const ORIGIN = 'https://dshmarket.com'
@@ -109,6 +109,7 @@ const testedPath = (loc) => `${loc.urlPath}tested/`
 const TESTED = loadTested()
 const categoryPath = (loc, id) => `${loc.urlPath}categories/${id}/`
 const CATEGORY_IDS = Object.keys(registry.categories ?? {}).filter((id) => plugins.filter((p) => p.category === id).length >= MIN_PER_CATEGORY)
+const CATEGORY_ID_SET = new Set(CATEGORY_IDS)
 
 // ── landing-page catalog ────────────────────────────────────────────────────
 // The front door used to be a 1.4 KB marketing page while /browse/ carried the
@@ -176,7 +177,7 @@ function homeCatalog(loc) {
 
   const out = [
     `<nav class="cats" aria-label="${esc(s.HOME_CATS)}">${counts
-      .map((c) => `<a href="${loc.browsePath}#${c.id}">${esc(c.name)}<small>${c.n}</small></a>`)
+      .map((c) => `<a href="${CATEGORY_ID_SET.has(c.id) ? categoryPath(loc, c.id) : `${loc.browsePath}#${c.id}`}">${esc(c.name)}<small>${c.n}</small></a>`)
       .join('')}</nav>`,
   ]
   // Every section is conditional on having rows. `downloads` and `screenshots`
@@ -266,6 +267,7 @@ for (const loc of LOCALES) {
     .replaceAll('__HREFLANGS__', () => hreflangs((l) => l.installPath))
     .replaceAll('__BROWSE__', () => loc.browsePath)
     .replaceAll('__HOME__', () => loc.urlPath)
+    .replaceAll('__ABOUT__', () => loc.aboutPath)
     .replaceAll('__PRIVACY__', () => loc.privacyPath)
     .replaceAll('__LOCALE_LINKS__', () => localeLinks(loc, (l) => l.installPath))
   write(loc.installPath, applyStrings(page, loc))
@@ -296,6 +298,7 @@ ${c.items.map((p) => `    <li><a href="${pluginPath(loc, p.slug)}"><span class="
     .replaceAll('__OG_IMAGE__', () => `${ORIGIN}/assets/demo-${loc.code}.png`)
     .replaceAll('__HOME__', () => loc.urlPath)
     .replaceAll('__INSTALL__', () => loc.installPath)
+    .replaceAll('__ABOUT__', () => loc.aboutPath)
     .replaceAll('__PRIVACY__', () => loc.privacyPath)
     .replaceAll('__LOCALE_LINKS__', () => localeLinks(loc, (l) => l.browsePath))
     .replaceAll('__JUMP__', () => jump)
@@ -307,20 +310,22 @@ ${c.items.map((p) => `    <li><a href="${pluginPath(loc, p.slug)}"><span class="
 // The original-content pages (see scripts/site-content.mjs). Guides are
 // hand-written per locale; the report is computed from the catalog snapshot.
 
-function articlePage(loc, { title, desc, urlPath, pathFor, body, type = 'Article' }) {
+function articlePage(loc, { title, desc, urlPath, pathFor, body, type = 'Article', extraLd = [] }) {
   const ui = UI[loc.code]
   const url = ORIGIN + urlPath
   const resolved = body
+    .replaceAll('__HOME__', () => loc.urlPath)
     .replaceAll('__GUIDES__', () => guidesPath(loc))
     .replaceAll('__REPORT__', () => reportPath(loc))
     .replaceAll('__TESTED__', () => testedPath(loc))
     .replace(/__GUIDE_([a-z-]+)__/g, (_, slug) => guidePath(loc, slug))
-  const ld = ldSafe(JSON.stringify({
+  const mainLd = {
     '@context': 'https://schema.org', '@type': type, headline: title, description: desc,
     inLanguage: loc.htmlLang, url, mainEntityOfPage: url,
     ...(registry.updated ? { dateModified: registry.updated } : {}),
     publisher: { '@type': 'Organization', name: 'dsh-market', url: ORIGIN },
-  }))
+  }
+  const ld = ldSafe(JSON.stringify(extraLd.length ? [mainLd, ...extraLd] : mainLd))
   const page = fs.readFileSync('site/page-template.html', 'utf8')
     .replaceAll('__LANG__', () => loc.htmlLang)
     .replaceAll('__TITLE__', () => esc(title))
@@ -336,6 +341,7 @@ function articlePage(loc, { title, desc, urlPath, pathFor, body, type = 'Article
     .replaceAll('__TESTED__', () => testedPath(loc))
     .replaceAll('__NAV_GUIDES__', () => esc(ui.navGuides))
     .replaceAll('__NAV_REPORT__', () => esc(ui.navReport))
+    .replaceAll('__ABOUT__', () => loc.aboutPath)
     .replaceAll('__PRIVACY__', () => loc.privacyPath)
     .replaceAll('__LOCALE_LINKS__', () => localeLinks(loc, pathFor))
     .replaceAll('__BODY__', () => resolved)
@@ -350,22 +356,51 @@ for (const loc of LOCALES) {
     body: `<h1>${esc(ui.guidesH1)}</h1><p class="lede">${esc(ui.guidesLede)}</p><ul class="cards">\n${cards}\n</ul>`,
   })
   for (const g of GUIDES) {
+    const gUrl = ORIGIN + guidePath(loc, g.slug)
     articlePage(loc, {
       title: `${g[loc.code].title} — dsh-market`, desc: g[loc.code].desc,
       urlPath: guidePath(loc, g.slug), pathFor: (l) => guidePath(l, g.slug), body: guideBody(g.slug, loc),
+      extraLd: [{
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: ui.home, item: `${ORIGIN}${loc.urlPath}` },
+          { '@type': 'ListItem', position: 2, name: ui.navGuides, item: `${ORIGIN}${guidesPath(loc)}` },
+          { '@type': 'ListItem', position: 3, name: g[loc.code].title, item: gUrl },
+        ],
+      }],
     })
   }
   articlePage(loc, {
     title: ui.reportTitle, desc: ui.reportDesc, urlPath: reportPath(loc), pathFor: reportPath,
     body: reportBody(loc, { plugins, registry, catName, esc, pluginPath, catalog: CATALOG, categoryPath }),
   })
+  if (!fs.existsSync(loc.about)) { console.error(`${loc.about} is missing`); process.exit(1) }
+  articlePage(loc, {
+    title: ui.aboutTitle, desc: ui.aboutDesc, urlPath: loc.aboutPath, pathFor: (l) => l.aboutPath,
+    type: 'AboutPage',
+    body: fs.readFileSync(loc.about, 'utf8'),
+  })
   for (const id of CATEGORY_IDS) {
     const cu = CAT_UI[loc.code]
     const name = catName(id, loc)
     const n = plugins.filter((p) => p.category === id).length
+    const cUrl = ORIGIN + categoryPath(loc, id)
     articlePage(loc, {
       title: cu.title(name), desc: cu.desc(name, n), urlPath: categoryPath(loc, id), pathFor: (l) => categoryPath(l, id), type: 'CollectionPage',
       body: categoryBody(loc, { id, plugins, registry, catName, esc, pluginPath, tested: TESTED, capNames: CAP_NAMES[loc.code] }),
+      extraLd: [
+        categoryItemListLd(loc, { id, plugins, catName, pluginPath, url: cUrl }),
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: ui.home, item: `${ORIGIN}${loc.urlPath}` },
+            { '@type': 'ListItem', position: 2, name: ui.navReport, item: `${ORIGIN}${reportPath(loc)}` },
+            { '@type': 'ListItem', position: 3, name, item: cUrl },
+          ],
+        },
+      ],
     })
   }
   if (TESTED) {
@@ -412,20 +447,21 @@ const urlEntry = (pathFor, lastmod, freq) => LOCALES.map((l) => `  <url>
 ${alt(pathFor)}
   </url>`).join('\n')
 
-// Plugin URLs are absent on purpose. They are redirect stubs to the catalog
-// and carry noindex, so a sitemap — a list of URLs a site claims as its own —
-// has no business naming them. /browse/ links straight to the catalog pages.
+// Plugin URLs and /browse/ are absent on purpose. /p/ stubs are redirects and
+// /browse/ is a raw 15,000-link catalog dump, both carrying noindex — a sitemap
+// should list only the original content and editorial category pages this site
+// wants indexed.
 const updated = registry.updated ?? new Date().toISOString().slice(0, 10)
 fs.writeFileSync(`${OUT}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${urlEntry((l) => l.urlPath, updated, 'weekly')}
-${urlEntry((l) => l.browsePath, updated, 'daily')}
 ${urlEntry((l) => l.installPath, updated, 'monthly')}
 ${urlEntry(guidesPath, updated, 'monthly')}
 ${GUIDES.map((g) => urlEntry((l) => guidePath(l, g.slug), updated, 'monthly')).join('\n')}
 ${urlEntry(reportPath, updated, 'daily')}
 ${TESTED ? urlEntry(testedPath, updated, 'monthly') : ''}
 ${CATEGORY_IDS.map((id) => urlEntry((l) => categoryPath(l, id), updated, 'weekly')).join('\n')}
+${urlEntry((l) => l.aboutPath, updated, 'yearly')}
 ${urlEntry((l) => l.privacyPath, updated, 'yearly')}
 </urlset>
 `)
@@ -461,5 +497,5 @@ if (fs.existsSync(INDEX_FILE)) {
 
 // Real pages only: the stubs are redirects, not content, and counting them as
 // pages is how the deploy looked four times larger than it is.
-const pages = LOCALES.length * (4 + 2 + GUIDES.length + (TESTED ? 1 : 0) + CATEGORY_IDS.length) // index, browse, install, privacy, guides index, report, guides
+const pages = LOCALES.length * (5 + 2 + GUIDES.length + (TESTED ? 1 : 0) + CATEGORY_IDS.length) // index, browse, install, about, privacy, guides index, report, guides, tested, categories
 console.log(`site built: ${pages} pages, ${plugins.length} redirect stubs × ${LOCALES.length} locales`)

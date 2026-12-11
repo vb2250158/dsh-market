@@ -935,6 +935,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			restoreSelfPinned: "市场自身的版本不会随恢复改变（否则会在恢复途中替换掉正在运行的自己）。需要时请用「更新」单独升级",
 			restoreBootError: "恢复后仍无法启动：",
 			orphanBundle: "⚠️ 下次启动会失败：profile 声明了这些插件，但它们没有安装。请重新安装，或从 profile 的 package.json 的 dsh.profile.bundles 中删除：",
+			bundleRowsLostNote: "⚠️ 更新成功了，但这些插件从 dsh.profile.bundles 里掉了：{0}。它们现在还能用，重启 DSH 后不再加载——把它们加回 dsh.profile.bundles，或卸载后重新安装，即可恢复",
 			restoreConfirm: "恢复将覆盖当前 profile 配置并重新安装插件，确定继续吗？",
 			restorePreviewDone: "备份已导入，请在「已安装」中确认后开始恢复",
 			restoreMissing: "备份中有 {0} 个插件尚未安装",
@@ -1986,6 +1987,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			restoreSelfPinned: "the market keeps its own version during a restore — swapping it mid-restore would replace the running market. Update it separately when you want the newer one",
 			restoreBootError: "Still cannot boot after the restore:",
 			orphanBundle: "⚠️ The next start will fail: the profile declares these plugins but they are not installed. Reinstall them, or remove them from dsh.profile.bundles in the profile package.json:",
+			bundleRowsLostNote: "⚠️ The update went through, but these plugins lost their dsh.profile.bundles row: {0}. They work for now and will not load after DSH restarts — add them back to dsh.profile.bundles, or uninstall and reinstall them, to recover",
 			restoreConfirm: "Restore will overwrite this profile configuration and reinstall plugins. Continue?",
 			restorePreviewDone: "Backup imported. Review Installed, then start restore.",
 			restoreMissing: "{0} plugins from this backup are not installed",
@@ -3036,6 +3038,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			restoreSelfPinned: "市場自身のバージョンは復元では変わりません（復元中に実行中の市場を置き換えてしまうため）。必要なときは「更新」で個別にアップグレードしてください",
 			restoreBootError: "復元してもまだ起動できません：",
 			orphanBundle: "⚠️ 次回の起動に失敗します。profile はこれらのプラグインを宣言していますが、インストールされていません。再インストールするか、profile の package.json の dsh.profile.bundles から削除してください：",
+			bundleRowsLostNote: "⚠️ 更新は完了しましたが、次のプラグインが dsh.profile.bundles から消えました：{0}。今は動作しますが、DSH の再起動後は読み込まれません。dsh.profile.bundles に戻すか、アンインストールして再インストールすると復旧します",
 			restoreConfirm: "復元すると現在の profile の設定が上書きされ、プラグインが再インストールされます。続けますか？",
 			restorePreviewDone: "バックアップをインポートしました。「インストール済み」で確認してから復元を始めてください",
 			restoreMissing: "このバックアップの {0} 件のプラグインはまだインストールされていません",
@@ -8355,6 +8358,18 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			requirement: null,
 			declarations: []
 		};
+		/**
+		* The host revalidates its catalog on every page-zero request. Its paging
+		* snapshot is tied to that exact server-side catalog object, not to the
+		* catalog's updated string. Require the entire fresh first-page response to
+		* match too: host version, policy, source status and the first rows may all
+		* change independently of that string. Unpaged/ambiguous replies keep the
+		* ordinary download path.
+		*/
+		function completedPageKey(first) {
+			if (typeof first.snapshot !== "string" || first.snapshot === "" || first.page !== 0 || first.pages === void 0 || first.pages < 2 || typeof first.hostVersion !== "string" || first.hostVersion.trim() === "" || typeof first.registry.updated !== "string" || first.registry.updated === "" || !Number.isInteger(first.registry.count) || first.registry.count < first.registry.plugins.length || first.registry.categories === null || typeof first.registry.categories !== "object" || Array.isArray(first.registry.categories) || first.registry.sources !== void 0 && !Array.isArray(first.registry.sources) || first.policy !== void 0 && (first.policy === null || typeof first.policy !== "object" || Array.isArray(first.policy))) return null;
+			return JSON.stringify(first);
+		}
 		async function readCatalogPage(page, snapshot, reportSources) {
 			const query = snapshot === void 0 ? "" : "?" + new URLSearchParams({
 				page: String(page),
@@ -8467,6 +8482,8 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			catalog = null;
 			catalogPreview = null;
 			catalogDownload;
+			completedCatalog;
+			catalogEpoch = 0;
 			boot;
 			enabled;
 			context = 0;
@@ -8506,6 +8523,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 				this.catalog = null;
 				this.catalogPreview = null;
 				this.catalogDownload = void 0;
+				this.forgetCompletedCatalog();
 				this.catalogRequest += 1;
 				this.resumeRequest = void 0;
 				this.boot = void 0;
@@ -8532,11 +8550,18 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 				}
 				this.update();
 			}
-			async loadCatalog() {
+			forgetCompletedCatalog() {
+				this.completedCatalog = void 0;
+				this.catalogEpoch += 1;
+			}
+			async loadCatalog(reuseCompleted = false) {
 				const request = ++this.catalogRequest;
 				for (let restart = 0; restart <= 1; restart++) {
 					let download = this.catalogDownload;
 					if (download === void 0) {
+						const completed = reuseCompleted ? this.completedCatalog : void 0;
+						this.completedCatalog = void 0;
+						const epoch = this.catalogEpoch;
 						const first = await readCatalogPage(0, void 0, (sources) => {
 							if (request === this.catalogRequest) noteSources(sources);
 						});
@@ -8547,9 +8572,16 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 						}
 						if (first === "expired") throw new Error("the catalog changed while loading");
 						setOrgPolicy(first.policy);
+						const key = completedPageKey(first);
+						if (completed !== void 0 && epoch === this.catalogEpoch && completed.catalog === this.catalog && key !== null && key === completed.key && first.hostVersion === this.hostVersion) {
+							this.completedCatalog = completed;
+							this.update();
+							return "loaded";
+						}
 						download = {
 							first,
-							items: [first.registry.plugins]
+							items: [first.registry.plugins],
+							epoch
 						};
 						this.catalogDownload = download;
 					}
@@ -8589,10 +8621,16 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 					const host = first.hostVersion;
 					this.catalogDownload = void 0;
 					this.catalogPreview = null;
-					this.setCatalog({
+					const catalog = {
 						...first.registry,
 						plugins: items.flatMap((items) => items ?? [])
-					}, typeof host === "string" || host === null ? host : void 0);
+					};
+					this.setCatalog(catalog, typeof host === "string" || host === null ? host : void 0);
+					const key = completedPageKey(first);
+					if (key !== null && download.epoch === this.catalogEpoch && catalog.count === catalog.plugins.length) this.completedCatalog = {
+						key,
+						catalog
+					};
 					return "loaded";
 				}
 				throw new Error("the catalog changed while loading");
@@ -8626,6 +8664,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 				const previous = this.boot;
 				this.boot = boot;
 				if (previous === void 0 || previous === boot) return;
+				this.forgetCompletedCatalog();
 				this.invalidate();
 				this.markOversizedEntries();
 				this.catalogRefreshUsed = false;
@@ -8636,6 +8675,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 				this.active = false;
 				this.gone = true;
 				this.catalogDownload = void 0;
+				this.forgetCompletedCatalog();
 				this.catalogPreview = null;
 				this.catalogRefreshUsed = false;
 				this.catalogRequest += 1;
@@ -8644,7 +8684,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			}
 			resume() {
 				if (this.resumeRequest?.id === this.catalogRequest) return this.resumeRequest.result;
-				const result = this.loadCatalog().finally(() => {
+				const result = this.loadCatalog(true).finally(() => {
 					if (this.resumeRequest?.result === result) this.resumeRequest = void 0;
 				});
 				this.resumeRequest = {
@@ -12627,7 +12667,12 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 						if (operation.kind === "install" && operation.url !== void 0) setDoneUrls((urls) => urls.includes(operation.url) ? urls : urls.concat(operation.url));
 					} else refreshInstalled();
 				}
-				const hostRecord = (operation) => {
+				const failureReason = (message, existing) => {
+					if (typeof message === "string" && message.trim() !== "") return message;
+					if (existing?.state === "failed" && typeof existing.reason === "string" && existing.reason.trim() !== "") return existing.reason;
+					return t("agentDrainHistoryFailedShort");
+				};
+				const hostRecord = (operation, existing) => {
 					const base = {
 						id: `host-${operation.operationId}`,
 						kind: operation.kind,
@@ -12677,7 +12722,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 					return {
 						...base,
 						state: "failed",
-						reason: operation.failure?.message ?? t("installFail"),
+						reason: failureReason(operation.failure?.message, existing),
 						blockedBy: void 0,
 						waitSince: void 0
 					};
@@ -12687,7 +12732,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 					for (const operation of operations) {
 						if (dismissedHostRef.current.has(operation.operationId)) continue;
 						const existing = next.find((record) => record.hostOperationId === operation.operationId);
-						const desired = hostRecord(operation);
+						const desired = hostRecord(operation, existing);
 						if (existing === void 0) next = enqueue(next, desired);
 						else {
 							const { id: _id, kind: _kind, name: _name, hostOperationId: _host, ...changes } = desired;
@@ -12717,7 +12762,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 							reason: void 0
 						} : {
 							state: entry.state === "cancelled" ? "warned" : "failed",
-							reason: entry.state === "cancelled" ? t("agentDrainHistoryCancelled") : t("agentDrainHistoryFailedShort"),
+							reason: entry.state === "cancelled" ? t("agentDrainHistoryCancelled") : failureReason(void 0, existing),
 							blockedBy: void 0,
 							waitSince: void 0
 						};
@@ -14966,10 +15011,13 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 					}
 					if (status === 200 && body.ok) {
 						const unverified = body.versionUnverified !== null && typeof body.versionUnverified === "object" ? body.versionUnverified : null;
-						setRecords((list) => patch(list, updateRecordId, unverified === null ? { state: "done" } : {
+						const lostRows = Array.isArray(body.droppedBundles) ? body.droppedBundles.map((row) => String(row)).filter((row) => row !== "") : [];
+						const successNotes = [lostRows.length > 0 ? t("bundleRowsLostNote").replace("{0}", lostRows.join(", ")) : null, unverified === null ? null : typeof unverified.installed === "string" && unverified.installed !== "" ? t("versionUnverifiedNote").replace("{0}", unverified.installed) : t("versionUnverifiedNoteUnknown")].filter((note) => note !== null);
+						setRecords((list) => patch(list, updateRecordId, successNotes.length === 0 ? { state: "done" } : {
 							state: "warned",
-							reason: typeof unverified.installed === "string" && unverified.installed !== "" ? t("versionUnverifiedNote").replace("{0}", unverified.installed) : t("versionUnverifiedNoteUnknown")
+							reason: successNotes.join("\n")
 						}));
+						if (lostRows.length > 0) setOperationsOpen(true);
 						setUpdatedNames((names) => names.concat(name));
 						const activation = body.activation && typeof body.activation === "object" ? body.activation[name] : void 0;
 						if (!activation || activation.state === "restart") setRestartNames((names) => names.includes(name) ? names : names.concat(name));
@@ -19764,7 +19812,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 		}
 		//#endregion
 		//#region src/client/client-version.ts
-		const CLIENT_VERSION = "1.87.1-fork.2";
+		const CLIENT_VERSION = "1.87.1-fork.3";
 		/** Numeric x.y.z comparison; prerelease tags are ignored. null if either is not a version. */
 		function compareMarketVersions(a, b) {
 			const parse = (v) => {
@@ -20567,7 +20615,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
 									className: Market_module_css_default.grow,
 									children: [
-										t("staleBanner").replace("{0}", "1.87.1-fork.2").replace("{1}", version ?? ""),
+										t("staleBanner").replace("{0}", "1.87.1-fork.3").replace("{1}", version ?? ""),
 										" ",
 										hostCaps.selfReload || restartEnabled && restartReachable && debuggerLatch === null ? null : t(hostCaps.desktop ? "staleDesktopHint" : "staleManualHint"),
 										reloadingSelf === "failed" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [" ", reloadError !== "" ? reloadError : t(hostCaps.desktop ? "staleDesktopHint" : "staleManualHint")] })
@@ -20884,7 +20932,14 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			};
 			const schedule = (next) => {
 				cancel();
-				if (composing.current || aiOn) return;
+				if (composing.current) return;
+				if (aiOn) {
+					if (next === "") {
+						ai.reset();
+						commit("");
+					}
+					return;
+				}
 				if (next === "") commit(next);
 				else timer.current = setTimeout(() => commit(next), 250);
 			};
@@ -20897,6 +20952,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			*/
 			const clear = () => {
 				setDraft("");
+				if (aiOn) ai.reset();
 				commit("");
 				field.current?.querySelector("input")?.focus();
 			};
@@ -21552,6 +21608,10 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			});
 			const [state, setState] = (0, react.useState)({ phase: "idle" });
 			const seq = (0, react.useRef)(0);
+			const reset = (0, react.useCallback)(() => {
+				seq.current += 1;
+				setState({ phase: "idle" });
+			}, []);
 			const submit = (0, react.useCallback)((raw) => {
 				const query = raw.trim();
 				if (query === "") return;
@@ -21592,13 +21652,10 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 					try {
 						localStorage.setItem(STORAGE_KEY$1, next ? "1" : "0");
 					} catch {}
-					if (!next) {
-						seq.current += 1;
-						setState({ phase: "idle" });
-					}
+					if (!next) reset();
 					return next;
 				});
-			}, []);
+			}, [reset]);
 			let status = null;
 			if (on) status = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 				className: Market_module_css_default.aiStatus,
@@ -21648,6 +21705,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 					on,
 					toggle,
 					submit,
+					reset,
 					placeholder: t("aiSearchOn")
 				},
 				status,
