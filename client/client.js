@@ -572,6 +572,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			updateNow: "立即更新",
 			updateFail: "更新失败",
 			upToDate: "已是最新",
+			updateCheckFailedTag: "无法检测更新",
 			updateHeldTag: "新版等待中",
 			updateHeldTarget: "最新版 {0} 刚发布，还要约 {1} 小时。先更新到 {2}。",
 			updateHeldTargetUnknown: "最新版 {0} 的发布时间暂不确定，还需等待。先更新到 {2}。",
@@ -1626,6 +1627,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			updateNow: "Update now",
 			updateFail: "Update failed",
 			upToDate: "Up to date",
+			updateCheckFailedTag: "Can’t check updates",
 			updateHeldTag: "new version waiting",
 			updateHeldTarget: "Latest {0} was just released; about {1} hours to wait. Update to {2} for now.",
 			updateHeldTargetUnknown: "The release time of latest {0} is unknown, so it still needs to wait. Update to {2} for now.",
@@ -2680,6 +2682,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			updateNow: "今すぐ更新",
 			updateFail: "更新に失敗しました",
 			upToDate: "最新です",
+			updateCheckFailedTag: "更新確認不可",
 			updateHeldTag: "新しいバージョンは保留中",
 			updateHeldTarget: "最新版 {0} は公開されたばかりで、あと約 {1} 時間待つ必要があります。まずは {2} に更新してください。",
 			updateHeldTargetUnknown: "最新版 {0} の公開時刻が不明なため、まだ待つ必要があります。まずは {2} に更新してください。",
@@ -19915,7 +19918,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 		}
 		//#endregion
 		//#region src/client/client-version.ts
-		const CLIENT_VERSION = "1.88.1-fork.1";
+		const CLIENT_VERSION = "1.88.1-fork.2";
 		/** Numeric x.y.z comparison; prerelease tags are ignored. null if either is not a version. */
 		function compareMarketVersions(a, b) {
 			const parse = (v) => {
@@ -20010,6 +20013,19 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 		* confirmation here would be asking the user to judge something they cannot
 		* see — the two patches side by side.
 		*/
+		const DISMISS_STORAGE_KEY = "dshm-host-recovery-dismissed";
+		function dismissTokenOf(view) {
+			const newest = view.backups[0];
+			if (newest === void 0) return null;
+			return `${newest.name}:${view.currentMtimeMs}`;
+		}
+		function readDismissedToken() {
+			try {
+				return localStorage.getItem(DISMISS_STORAGE_KEY);
+			} catch {
+				return null;
+			}
+		}
 		function hostRecoveryOf(value) {
 			if (value === null || typeof value !== "object") return null;
 			const view = value;
@@ -20029,6 +20045,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			return {
 				patchName: typeof view.patchName === "string" ? view.patchName : "cordis.patch.yml",
 				currentBytes: typeof view.currentBytes === "number" ? view.currentBytes : 0,
+				currentMtimeMs: typeof view.currentMtimeMs === "number" ? view.currentMtimeMs : 0,
 				backups,
 				lostRowIds: view.lostRowIds.filter((id) => typeof id === "string"),
 				offerRestore: view.offerRestore
@@ -20046,20 +20063,18 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			const [busy, setBusy] = (0, react.useState)(false);
 			const [done, setDone] = (0, react.useState)(null);
 			const [error, setError] = (0, react.useState)(null);
-			const [dismissed, setDismissed] = (0, react.useState)(false);
-			(0, react.useEffect)(() => {
-				try {
-					setDismissed(sessionStorage.getItem("dshm-host-recovery-dismissed") === String(bootId ?? ""));
-				} catch {}
-			}, [bootId]);
+			const [dismissedToken, setDismissedToken] = (0, react.useState)(readDismissedToken);
+			const token = view === null ? null : dismissTokenOf(view);
 			const dismiss = (0, react.useCallback)(() => {
-				setDismissed(true);
+				if (token === null) return;
+				setDismissedToken(token);
 				try {
-					sessionStorage.setItem("dshm-host-recovery-dismissed", String(bootId ?? ""));
+					localStorage.setItem(DISMISS_STORAGE_KEY, token);
 				} catch {}
-			}, [bootId]);
+			}, [token]);
 			(0, react.useEffect)(() => {
 				let live = true;
+				setDismissedToken(readDismissedToken());
 				fetch(api("/dsh-market/host-recovery"), { cache: "no-store" }).then((res) => res.json()).then((body) => {
 					if (live) setView(hostRecoveryOf(body));
 				}).catch(() => {});
@@ -20084,7 +20099,6 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 					else setError(body?.error ?? "");
 				}).catch(() => setError("network")).finally(() => setBusy(false));
 			}, [busy, view]);
-			if (dismissed) return null;
 			if (done !== null) return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 				className: Market_module_css_default.banner,
 				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
@@ -20098,6 +20112,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 				})]
 			});
 			if (view === null || !view.offerRestore) return null;
+			if (token !== null && dismissedToken === token) return null;
 			const newest = view.backups[0];
 			const when = newest?.stamp != null ? new Date(newest.stamp).toLocaleString() : "";
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
@@ -20718,7 +20733,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
 									className: Market_module_css_default.grow,
 									children: [
-										t("staleBanner").replace("{0}", "1.88.1-fork.1").replace("{1}", version ?? ""),
+										t("staleBanner").replace("{0}", "1.88.1-fork.2").replace("{1}", version ?? ""),
 										" ",
 										hostCaps.selfReload || restartEnabled && restartReachable && debuggerLatch === null ? null : t(hostCaps.desktop ? "staleDesktopHint" : "staleManualHint"),
 										reloadingSelf === "failed" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [" ", reloadError !== "" ? reloadError : t(hostCaps.desktop ? "staleDesktopHint" : "staleManualHint")] })
@@ -23997,7 +24012,11 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 													disabled: updatingName !== null || removingName !== null || busyUrl !== null,
 													onClick: () => doUpdate(name, false, false, status.newerPrerelease),
 													children: t("install")
-												})] }) : updateCheck.failed === null || updateCheck.failed.has(name) ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+												})] }) : updateCheck.failed === null || updateCheck.failed.size > 0 && updateCheck.failed.size >= Object.keys(updateCheck.updates).length ? null : updateCheck.failed.has(name) ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+													className: Market_module_css_default.metaTag,
+													title: t("updateCheckFailed"),
+													children: t("updateCheckFailedTag")
+												}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
 													className: Market_module_css_default.metaTag,
 													title: t("upToDate"),
 													children: t("upToDate")
