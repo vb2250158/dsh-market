@@ -94,8 +94,8 @@ export interface RegionRoutes {
  * Appending the package closes that blind spot without asking the probe to
  * learn about the second host, without revisiting the decision, and without
  * sending anyone to another region's mirror: it rides the registry the probe
- * already proved reachable. Last, not first — for everyone the official
- * domain serves, this stays a source that is never contacted.
+ * already proved reachable. An explicitly configured catalog is tried
+ * before the regional fallbacks.
  */
 export declare function catalogSourcesFor(region: Region): CatalogSource[];
 /**
@@ -122,10 +122,8 @@ export declare function resetGithubRoutePreferences(): void;
  * Overrides win over the table because they are the user's statement about
  * their own network, and they are the way out when a public proxy dies.
  *
- * `DSHM_REGISTRY_URL` keeps its existing meaning — the catalog URL — and
- * when set it REPLACES the source list rather than heading it: someone
- * pointing the market at their own catalog does not want it quietly
- * reverting to ours.
+ * `DSHM_REGISTRY_URL` replaces the region's initial catalog sources.
+ * `catalogSourcesFor` adds the recovery sources after an explicit catalog.
  */
 export declare function routesFor(region: Region, env?: NodeJS.ProcessEnv): RegionRoutes;
 /** Ordered candidates with this process's last verified winner first. */

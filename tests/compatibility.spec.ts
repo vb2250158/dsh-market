@@ -168,13 +168,13 @@ describe('introducedDuplicateNames (#230)', () => {
 })
 
 describe('maintained manifest Settings peer', () => {
-  it('admits the pinned Source Web hosts, including 0.3.0-alpha.1', () => {
+  it('admits the pinned Source Web hosts, including 0.3.0-rc.2', () => {
     const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
       peerDependencies?: Record<string, string>
     }
     const range = manifest.peerDependencies?.['@deepseek-ai/dsh-settings'] ?? ''
-    for (const version of ['0.2.2-rc.1', '0.2.3-alpha.3', '0.2.3-alpha.4', '0.3.0-alpha.1']) {
-      expect(satisfiesRange(version, range, { includePrerelease: true }), version).toBe(true)
+    for (const version of ['0.2.2-rc.1', '0.2.3-alpha.3', '0.2.3-alpha.4', '0.3.0-alpha.1', '0.3.0-rc.2']) {
+      expect(satisfiesRange(version, range), version).toBe(true)
     }
   })
 })

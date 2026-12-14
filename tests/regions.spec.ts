@@ -191,12 +191,24 @@ describe('routesFor', () => {
     ])
   })
 
-  it('replaces the whole source list when the catalog itself is overridden', () => {
-    // Someone pointing the market at their own catalog does not want it
-    // quietly reverting to ours when that one is briefly unreachable — that
-    // is how a fixture-backed test ends up asserting against the live one.
-    const routes = routesFor('china', { DSHM_REGISTRY_URL: 'http://127.0.0.1:9/fixture.json' })
-    expect(routes.catalog).toEqual([{ kind: 'url', url: 'http://127.0.0.1:9/fixture.json' }])
+  it('tries an explicit catalog before existing npm fallbacks in both regions', () => {
+    const url = 'http://127.0.0.1:9/fixture.json'
+    const source = { kind: 'url', url }
+    vi.stubEnv('DSHM_REGISTRY_URL', url)
+    try {
+      expect(routesFor('china').catalog).toEqual([source])
+      expect(catalogSourcesFor('global')).toEqual([
+        source,
+        { kind: 'npm', registry: DEFAULT_NPM_REGISTRY, pkg: 'dsh-plugin-catalog' },
+      ])
+      expect(catalogSourcesFor('china')).toEqual([
+        source,
+        { kind: 'npm', registry: 'https://registry.npmmirror.com', pkg: 'dsh-plugin-catalog' },
+        { kind: 'npm', registry: 'https://mirrors.cloud.tencent.com/npm', pkg: 'dsh-plugin-catalog' },
+      ])
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('ignores blank overrides', () => {
@@ -511,11 +523,17 @@ describe('mirrors set by an organization policy', () => {
 
   it('routes npm and the catalog where the policy says, over the region and over the environment', () => {
     withPolicy({ mirrors: { npm: 'https://npm.acme.internal/', catalog: 'https://c.acme.internal/plugins.json' } })
-    const env = { DSHM_NPM_MIRROR: 'https://env.example', DSHM_REGISTRY_URL: 'https://env.example/p.json' }
+    vi.stubEnv('DSHM_NPM_MIRROR', 'https://env.example')
+    vi.stubEnv('DSHM_REGISTRY_URL', 'https://env.example/p.json')
     for (const region of REGIONS) {
-      const routes = routesFor(region, env)
+      const routes = routesFor(region)
+      const catalog = [{ kind: 'url', url: 'https://c.acme.internal/plugins.json' }]
       expect(routes.npmRegistry).toBe('https://npm.acme.internal')
-      expect(routes.catalog).toEqual([{ kind: 'url', url: 'https://c.acme.internal/plugins.json' }])
+      expect(routes.catalog).toEqual(catalog)
+      expect(catalogSourcesFor(region)).toEqual([
+        ...catalog,
+        { kind: 'npm', registry: 'https://npm.acme.internal', pkg: 'dsh-plugin-catalog' },
+      ])
     }
   })
 
