@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The 1.88.3-fork.1 update checks host requirements for installed versions, respects hidden plugins in AI search, and preserves local build permissions when restoring backups.
+- 1.88.3-fork.1 按已安装版本检查宿主要求，AI 搜索遵循插件隐藏设置，恢复备份时保留本机的构建权限。
+
 - Adopt upstream Market 1.88.2 and admit DSH 0.3.0-rc.2 on Windows source Web.
 - Try the configured catalog before the regional fallback when a catalog URL is set by the environment or organization policy.
 

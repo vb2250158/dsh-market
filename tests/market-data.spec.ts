@@ -8,7 +8,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  entryForDep, installCommandFor, extractReadmeImageCandidates, extractReadmeImages, formatCount, groupSwitchState, installedForCatalog, installedStateTag, isInstalled, isMarketItself, localizeBilingual, localizeBilingualList, looksTerminal, matchInstalledName, orderedCategories, pageItems, pluginCategories, pluginName, pluginScreenshotCandidates, pluginsForFavorites, previewDimensionScore, rankThemeScreenshots, releaseNotesHttpsImage, resetGithubRouting, resetScreenshotsCache, safeScreenshots, sanitizeReleaseNotesBody, staleFavoriteUrls, themePlugins, visiblePlugins, sourceLabel, sourceErrorText, loadedSources, isPublicImageHost, safeIcon, humanOutput, failureText, catalogEntryForInstalled, profileBlockedText, profileBlockStillHolds } from '../src/client/market-data.ts'
+  entryForDep, installCommandFor, extractReadmeImageCandidates, extractReadmeImages, formatCount, groupSwitchState, installedForCatalog, installedStateTag, isInstalled, isMarketItself, localizeBilingual, localizeBilingualList, looksTerminal, matchInstalledName, orderedCategories, pageItems, pluginCategories, pluginName, pluginScreenshotCandidates, pluginsForFavorites, previewDimensionScore, rankThemeScreenshots, releaseNotesHttpsImage, resetGithubRouting, resetScreenshotsCache, safeScreenshots, sanitizeReleaseNotesBody, staleFavoriteUrls, themePlugins, visiblePlugins, sourceLabel, sourceErrorText, loadedSources, isPublicImageHost, safeIcon, humanOutput, failureText, catalogEntryForInstalled, installedRowCompatibility, profileBlockedText, profileBlockStillHolds } from '../src/client/market-data.ts'
 import { imageAllowed, orgPolicy, setOrgPolicy } from '../src/client/org-policy.ts'
 import type { RegistryPlugin, ScreenshotCandidate, ScreenshotRejection } from '../src/client/market-data.ts'
 
@@ -1352,6 +1352,54 @@ describe('entryForDep answers a monorepo subpackage with its own row', () => {
   })
 })
 
+describe('Discover badges for GitHub Release archives', () => {
+  const base = 'https://github.com/Owner/Repo/releases/'
+  const host = plugin({
+    name: 'WhaleMaid', url: 'https://github.com/Owner/Repo/tree/main/packages/host',
+    tarball: base + 'latest/download/dsh-whalemaid-full.tgz',
+  })
+  const sibling = plugin({
+    name: 'Other', url: 'https://github.com/Owner/Repo/tree/main/packages/other',
+    tarball: base + 'latest/download/other.tgz',
+  })
+  const name = 'dsh-whalemaid'
+  // The archive identifies only the repository. Neither the title nor the
+  // subdirectory identity alone matches the installed package.
+  const repos = { [name]: ['owner/repo'] }
+  const catalog = [sibling, host]
+
+  it.each([
+    base + 'latest/download/dsh-whalemaid-full.tgz',
+    base + 'download/v1.7.0/dsh-whalemaid-full.tgz',
+    base + 'download/v1.6.7/dsh-whalemaid-full-1.6.7.tgz',
+  ])('agrees with the Installed tab for %s', spec => {
+    const installed = { [name]: spec }
+    expect(catalogEntryForInstalled(catalog, name, spec, repos[name])).toBe(host)
+    expect(matchInstalledName(host, installed, repos, catalog)).toBe(name)
+    expect(isInstalled(sibling, installed, repos, catalog)).toBe(false)
+  })
+
+  it('requires a unique catalog owner, and reevaluates after a catalog refresh', () => {
+    const spec = base + 'latest/download/dsh-whalemaid-full.tgz'
+    const installed = { [name]: spec }
+    const copy = { ...sibling, tarball: spec }
+    const ambiguous = [host, copy]
+    expect(isInstalled(host, installed, repos, ambiguous)).toBe(false)
+    expect(isInstalled(copy, installed, repos, ambiguous)).toBe(false)
+    expect(isInstalled(host, installed, repos)).toBe(false)
+    expect(isInstalled(host, installed, repos, [host])).toBe(true)
+  })
+
+  it('does not transfer a cached match to a conflicting fork or another asset', () => {
+    const spec = base + 'latest/download/dsh-whalemaid-full.tgz'
+    const installed = { [name]: spec }
+    expect(isInstalled(host, installed, repos, catalog)).toBe(true)
+    expect(isInstalled(host, installed, { [name]: ['other/repo'] }, catalog)).toBe(false)
+    expect(isInstalled(host, { [name]: base + 'latest/download/other.tgz' }, repos, catalog)).toBe(false)
+    expect(isInstalled(host, { [name]: spec + '?v=1' }, repos, catalog)).toBe(false)
+  })
+})
+
 describe('catalogEntryForInstalled: Release archives match only the approved repo + asset', () => {
   const entry = {
     name: 'x', url: 'https://github.com/Owner/Repo',
@@ -1475,5 +1523,36 @@ describe('images under the organization\'s policy', () => {
     setOrgPolicy({ comments: false })
     expect(orgPolicy()).toEqual({ externalImages: true, comments: false, sponsors: true, selfUpdate: true, submitUrl: null })
     expect(imageAllowed('https://anywhere.example/a.png')).toBe(true)
+  })
+})
+
+describe('installedRowCompatibility (#1406)', () => {
+  const scanVerdict = {
+    status: 'incompatible' as const, basis: 'manifest' as const,
+    requirement: '>=0.2.0-rc.1 <0.3.0-0', declarations: [],
+  }
+  const diskVerdict = {
+    status: 'compatible' as const, basis: 'manifest' as const,
+    requirement: '>=0.2.0-rc.1 || >=0.3.0-0', declarations: [],
+  }
+
+  it('answers with the manifest on disk, not the catalog entry that lagged behind', () => {
+    // The reported shape: 1.9.114 is installed while the catalog still lists
+    // 1.9.112, so the scan judged the older range and the row went red on a
+    // release that declares itself compatible (#1406).
+    expect(installedRowCompatibility(
+      { 'cost-meter': diskVerdict }, 'cost-meter', 'cost-meter', { 'cost-meter': scanVerdict },
+    )).toBe(diskVerdict)
+  })
+
+  it('keeps the scan as the answer for a row with nothing on disk', () => {
+    expect(installedRowCompatibility({}, 'ghost', 'ghost', { ghost: scanVerdict })).toBe(scanVerdict)
+    expect(installedRowCompatibility(undefined, 'ghost', 'ghost', { ghost: scanVerdict })).toBe(scanVerdict)
+  })
+
+  it('draws nothing when neither source knows the package', () => {
+    expect(installedRowCompatibility({}, 'ghost', null, {})).toBeUndefined()
+    // A verdict for some other package is not this row's answer.
+    expect(installedRowCompatibility({ other: diskVerdict }, 'ghost', null, { other: scanVerdict })).toBeUndefined()
   })
 })

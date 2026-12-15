@@ -193,6 +193,31 @@ export interface HostCompatibility {
 /** npm package name or GitHub catalog URL -> discovery-time host verdict. */
 export type HostCompatibilityMap = Record<string, HostCompatibility>
 
+/**
+ * The host requirement an installed row may show, and which version it
+ * describes (#1406).
+ *
+ * The scan can only answer for a catalog entry's version — `describeEntry`
+ * sends that version as the hint — while the card's version comes from the
+ * profile. Those disagree the moment a package is installed or updated outside
+ * the market, or updated past the release the daily catalog still lists, and
+ * the row then carries a verdict about a copy the user does not have: a
+ * release that declares `>=0.3.0-0` read as incompatible because the catalog
+ * entry it replaced declared `<0.3.0-0`. The manifest on disk answers for the
+ * version that is actually there, so it wins; the scan stays the answer for a
+ * row with nothing on disk to read.
+ */
+export function installedRowCompatibility(
+  onDisk: HostCompatibilityMap | undefined,
+  name: string,
+  scanKey: string | null,
+  scan: HostCompatibilityMap,
+): HostCompatibility | undefined {
+  const local = onDisk?.[name]
+  if (local !== undefined) return local
+  return scanKey === null ? undefined : scan[scanKey]
+}
+
 /** Keep GitHub packages in one repository distinct, independently of their display names. */
 export function hostCompatibilityKey(plugin: Pick<RegistryPlugin, 'npm' | 'url'>): string | null {
   if (typeof plugin.npm === 'string' && plugin.npm !== '') return NPM_NAME_RE.test(plugin.npm) ? plugin.npm : null
@@ -548,6 +573,13 @@ export interface InstalledPayload {
   activation?: Record<string, ActivationInfo>
   diagnostics?: DiagnosticReportV1
   live?: string[]
+  /**
+   * What each installed package's own manifest on disk declares about this
+   * host (#1406). Present only for a package that is actually in
+   * `node_modules`: a row with nothing on disk has no version to describe and
+   * keeps asking the discovery scan.
+   */
+  installedCompatibility?: HostCompatibilityMap
   /** Plugins the user switched off; persisted across restarts (#60). */
   disabled?: string[]
   /**
@@ -1292,6 +1324,27 @@ function looseMatches(plugin: RegistryPlugin, name: string): boolean {
   return false
 }
 
+// A Release URL identifies the repo and asset, but not a monorepo subpath.
+// Discover checks every visible card. Resolve each archive once per catalog,
+// and keep the installed package's source evidence out of this shared cache.
+const releaseEntryCache = new WeakMap<RegistryPlugin[], Map<string, RegistryPlugin | null>>()
+
+function uniqueReleaseEntry(plugins: RegistryPlugin[], spec: string): RegistryPlugin | undefined {
+  if (!spec.startsWith('https://github.com/') || !spec.includes('/releases/')) return undefined
+  let bySpec = releaseEntryCache.get(plugins)
+  if (bySpec === undefined) {
+    bySpec = new Map()
+    releaseEntryCache.set(plugins, bySpec)
+  }
+  const cached = bySpec.get(spec)
+  if (cached !== undefined) return cached ?? undefined
+  const matches = plugins.filter(plugin =>
+    typeof plugin.tarball === 'string' && catalogReleaseSourceOf(spec, plugin) !== null)
+  const entry = matches.length === 1 ? matches[0] : undefined
+  bySpec.set(spec, entry ?? null)
+  return entry
+}
+
 /** The installed dependency name a registry entry corresponds to, or null. */
 export function matchInstalledName(
   plugin: RegistryPlugin,
@@ -1312,6 +1365,11 @@ export function matchInstalledName(
       if (plugins === undefined) continue
       const entry = findCatalogEntryForLocal(plugins, name, repos, repoHints[name] ?? [])
       if (entry !== null && entry.url === plugin.url) return name
+      continue
+    }
+    const archive = plugins === undefined ? undefined : uniqueReleaseEntry(plugins, specStr)
+    if (archive !== undefined) {
+      if (archive.url === plugin.url && !sameSourceConflict(plugin, specStr, repos)) return name
       continue
     }
     if (depRepoIds(specStr, repos).size === 0 && plugins !== undefined && looseMatchCount(plugins, name) > 1
@@ -2114,11 +2172,8 @@ export function catalogEntryForInstalled(
   if (/^(?:link|file):/i.test(spec)) {
     return findCatalogEntryForLocal(plugins, name, repoIdentities, repoHints) ?? undefined
   }
-  if (spec.startsWith('https://github.com/') && spec.includes('/releases/')) {
-    const matches = plugins.filter(plugin =>
-      catalogReleaseSourceOf(spec, plugin) !== null && !sameSourceConflict(plugin, spec, repoIdentities))
-    if (matches.length === 1) return matches[0]
-  }
+  const archive = uniqueReleaseEntry(plugins, spec)
+  if (archive !== undefined && !sameSourceConflict(archive, spec, repoIdentities)) return archive
   return entryForDep(plugins, name, spec, repoIdentities, repoHints)
 }
 

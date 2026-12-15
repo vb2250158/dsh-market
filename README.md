@@ -1,4 +1,6 @@
-This maintenance fork targets the Windows source-Web host DSH `0.2.3-alpha.4` with the upstream market and online catalog. See [FORK.md](FORK.md) for the pinned source and tested environment.
+This maintenance fork targets the Windows source-Web host DSH `0.3.0-rc.2` with the upstream market and online catalog. See [FORK.md](FORK.md) for the pinned source and tested environment.
+
+The 1.88.3-fork.1 update checks host requirements for installed versions, respects hidden plugins in AI search, and preserves local build permissions when restoring backups.
 
 <p align="center">
   <img src="assets/logo.svg" width="96" alt="dsh-market logo">
@@ -50,7 +52,7 @@ One-click themes: install, switch live, no restart.
 </tr>
 <tr>
 <td width="180" align="center"><a href="https://subrouter.ai/register?aff=DXAy&lang=zh"><img src="assets/partners/subrouter.png" alt="SubRouter" width="150"></a></td>
-<td>SubRouterClaude, GPT, Gemini — one key, one click. Pay as you go.</td>
+<td>SubRouterClaude, GPT, Gemini — one key, one click. Pay as you go.<br><a href="https://subrouter.ai/register?aff=DXAy&lang=zh">https://subrouter.ai/register?aff=DXAy&lang=zh</a></td>
 </tr>
 </table>
 

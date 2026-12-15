@@ -1,4 +1,6 @@
-本维护 fork 面向 Windows 源码 Web 宿主 DSH `0.2.3-alpha.4`，沿用上游市场和在线目录。固定来源与受测环境见 [FORK.md](FORK.md)。
+本维护 fork 面向 Windows 源码 Web 宿主 DSH `0.3.0-rc.2`，沿用上游市场和在线目录。固定来源与受测环境见 [FORK.md](FORK.md)。
+
+1.88.3-fork.1 按已安装版本检查宿主要求，AI 搜索遵循插件隐藏设置，恢复备份时保留本机的构建权限。
 
 <p align="center">
   <img src="assets/logo.svg" width="96" alt="dsh-market logo">
@@ -50,7 +52,7 @@
 </tr>
 <tr>
 <td width="180" align="center"><a href="https://subrouter.ai/register?aff=DXAy&lang=zh"><img src="assets/partners/subrouter.png" alt="SubRouter" width="150"></a></td>
-<td>SubRouter：Claude、GPT、Gemini、DeepSeek、Grok 一个密钥一键接入，按量付费、无需订阅。</td>
+<td>SubRouter：Claude、GPT、Gemini、DeepSeek、Grok 一个密钥一键接入，按量付费、无需订阅。<br><a href="https://subrouter.ai/register?aff=DXAy&lang=zh">https://subrouter.ai/register?aff=DXAy&lang=zh</a></td>
 </tr>
 </table>
 
