@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Market 1.88.3-fork.2 identifies built-in desktop plugins by exact name and local source.
+- 1.88.3-fork.2 仅按完整名称和本机来源识别桌面内置插件，保留名称相似的社区插件。
+
 - The 1.88.3-fork.1 update checks host requirements for installed versions, respects hidden plugins in AI search, and preserves local build permissions when restoring backups.
 - 1.88.3-fork.1 按已安装版本检查宿主要求，AI 搜索遵循插件隐藏设置，恢复备份时保留本机的构建权限。
 

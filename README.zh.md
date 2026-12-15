@@ -1,6 +1,6 @@
 本维护 fork 面向 Windows 源码 Web 宿主 DSH `0.3.0-rc.2`，沿用上游市场和在线目录。固定来源与受测环境见 [FORK.md](FORK.md)。
 
-1.88.3-fork.1 按已安装版本检查宿主要求，AI 搜索遵循插件隐藏设置，恢复备份时保留本机的构建权限。
+1.88.3-fork.2 保留与桌面内置插件名称相似的社区插件，按已安装版本检查宿主要求，AI 搜索遵循插件隐藏设置，恢复备份时保留本机的构建权限。
 
 <p align="center">
   <img src="assets/logo.svg" width="96" alt="dsh-market logo">
