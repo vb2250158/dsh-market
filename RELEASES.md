@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Market 1.88.3-fork.3 keeps the original Git source when repairing interrupted updates. Select a category on a plugin card to filter the catalog.
+- 1.88.3-fork.3 修复中断的更新时保留原 Git 来源。点击插件卡片上的分类即可筛选目录。
+
 - Market 1.88.3-fork.2 identifies built-in desktop plugins by exact name and local source.
 - 1.88.3-fork.2 仅按完整名称和本机来源识别桌面内置插件，保留名称相似的社区插件。
 

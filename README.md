@@ -1,5 +1,7 @@
 This maintenance fork targets the Windows source-Web host DSH `0.3.0-rc.2` with the upstream market and online catalog. See [FORK.md](FORK.md) for the pinned source and tested environment.
 
+Market 1.88.3-fork.3 keeps the original Git source when repairing interrupted updates. Select a category on a plugin card to filter the catalog.
+
 Market 1.88.3-fork.2 keeps community plugins visible when their names resemble built-in desktop plugins. The update checks host requirements for installed versions, respects hidden plugins in AI search, and preserves local build permissions when restoring backups.
 
 <p align="center">
