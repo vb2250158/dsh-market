@@ -1,4 +1,6 @@
-This maintenance fork targets the Windows source-Web host DSH `0.3.0-rc.2` with the upstream market and online catalog. See [FORK.md](FORK.md) for the pinned source and tested environment.
+This maintenance fork targets the Windows source-Web host DSH `0.3.0-rc.4` with the upstream market and online catalog. See [FORK.md](FORK.md) for the pinned source and tested environment.
+
+Market 1.88.5-fork.1 keeps installed plugins in place when you reopen the tab. The market resolves npm tags such as `next` to an exact version before installation. It also recognizes themes by their scoped package names.
 
 Market 1.88.3-fork.3 keeps the original Git source when repairing interrupted updates. Select a category on a plugin card to filter the catalog.
 
@@ -26,7 +28,7 @@ One-click themes: install, switch live, no restart.
 <!-- sponsors:start -->
 ## Sponsors
 
-> [Want to appear here?](mailto:fkysly@gmail.com?subject=dsh-market%20Sponsorship)
+> [Want to appear here?](mailto:sponsor@dshmarket.com?subject=dsh-market%20Sponsorship)
 
 <details open>
 <summary>Click to collapse</summary>
@@ -54,7 +56,7 @@ One-click themes: install, switch live, no restart.
 </tr>
 <tr>
 <td width="180" align="center"><a href="https://subrouter.ai/register?aff=DXAy&lang=zh"><img src="assets/partners/subrouter.png" alt="SubRouter" width="150"></a></td>
-<td>SubRouterClaude, GPT, Gemini — one key, one click. Pay as you go.<br><a href="https://subrouter.ai/register?aff=DXAy&lang=zh">https://subrouter.ai/register?aff=DXAy&lang=zh</a></td>
+<td>Special thanks to SubRouter: new users receive one million tokens for signing up. With a single API key, you can call hundreds of models—including Claude, GPT-6.3 Astra, Gemini, DeepSeek, and Grok—at great prices, with no expiration on your balance. Tools such as Claude Code, Cursor, and DeepSeek Harness can be integrated with one click, freeing up more time for creation.<br><a href="https://subrouter.ai/register?aff=DXAy&lang=zh">https://subrouter.ai/register?aff=DXAy&lang=zh</a></td>
 </tr>
 </table>
 

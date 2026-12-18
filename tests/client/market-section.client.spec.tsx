@@ -144,7 +144,13 @@ describe('Issue #991 approval target and queue feedback', () => {
       render(<MarketSection {...props()} />)
     }
     fireEvent.click(screen.getByRole('button', { name: /Installed/ }))
-    await screen.findByRole('button', { name: 'Update v1.2.0' })
+    if (entry === 'reloaded panel') {
+      await screen.findByRole('button', { name: 'Update v1.2.0' })
+    } else {
+      // Opening Installed only rereads the local list (#1441). The held approval
+      // keeps its original target until the host rejects it and the page refreshes.
+      expect(screen.getByRole('button', { name: 'Update v1.1.0' })).toBeTruthy()
+    }
     const refreshes = fetchCalls.filter(call => call.path === '/dsh-market/updates').length
     if (entry === 'banner') {
       const banner = screen.getByText(re(en.buildsSkipped)).parentElement!
@@ -162,6 +168,7 @@ describe('Issue #991 approval target and queue feedback', () => {
       expect(fetchCalls.filter(call => call.path === '/dsh-market/updates').length).toBeGreaterThan(refreshes)
       expect(JSON.parse(localStorage.getItem('dshm-settled-v1') ?? '[]').at(-1)).toMatchObject({ state: 'failed' })
     })
+    await screen.findByRole('button', { name: 'Update v1.2.0' })
     expect(screen.getAllByText('The eligible update target changed. Refresh and choose again.').length).toBeGreaterThan(0)
     expect(localStorage.getItem('dshm-queue-v1')).toBeNull()
   })
@@ -1628,8 +1635,7 @@ describe('MarketSection (jsdom)', () => {
       '/dsh-market/updates': () => fail ? { error: 'check failed', __status: 500 } : {
         updates: { 'dsh-loop': { kind: 'npm', version: '1.0.0', latest: '1.1.0', updateAvailable: true } },
       },
-      // Opening Installed re-checks too: it fails while the check is failing,
-      // and only the explicit retry finds the genuinely empty answer.
+      // Only the explicit retry re-checks, and it finds the genuinely empty answer.
       '/dsh-market/updates?force=1': () => fail ? { error: 'check failed', __status: 500 }
         : retried ? { updates: {} }
           : { updates: { 'dsh-loop': { kind: 'npm', version: '1.0.0', latest: '1.1.0', updateAvailable: true } } },
@@ -1696,8 +1702,8 @@ describe('MarketSection (jsdom)', () => {
     })
     render(<MarketSection {...props()} surface="plugins" />)
 
-    // Update all lives on Installed, and opening that tab re-checks. Stay on
-    // Discover until the retry, so the first load is what gets retried.
+    // Update all lives on Installed; opening that tab no longer re-checks
+    // (#1441). Stay on Discover until the explicit retry.
     expect(await screen.findByText('Could not check for updates')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Retry update check' }))
     await openInstalled()
@@ -1737,21 +1743,42 @@ describe('MarketSection (jsdom)', () => {
   it('ignores a late failure after a newer forced check succeeded (#1200)', async () => {
     let settleOld!: (response: Response) => void
     const old = new Promise<Response>(resolve => { settleOld = resolve })
-    const fetchMock = stubFetch({
-      '/dsh-market/installed': { installed: { 'dsh-loop': '^1.0.0' } },
-      '/dsh-market/updates?force=1': {
-        updates: { 'dsh-loop': { kind: 'npm', version: '1.0.0', latest: '1.1.0', updateAvailable: true } },
-      },
-    })
+    const fetchMock = stubFetch({ '/dsh-market/installed': { installed: { 'dsh-loop': '^1.0.0' } } })
     const defaultFetch = fetchMock.getMockImplementation()!
-    fetchMock.mockImplementation((url, init) => url === '/dsh-market/updates' ? old : defaultFetch(url, init))
+    let checkCalls = 0
+    let oldSettled = false
+    const available = { updates: { 'dsh-loop': { kind: 'npm', version: '1.0.0', latest: '1.1.0', updateAvailable: true } } }
+    fetchMock.mockImplementation((url, init) => {
+      if (url === '/dsh-market/updates') {
+        checkCalls += 1
+        if (checkCalls === 1) return old
+        return oldSettled
+          ? Promise.resolve(new Response(JSON.stringify(available)))
+          : Promise.resolve(new Response(JSON.stringify({ error: 'check failed' }), { status: 500 }))
+      }
+      if (url === '/dsh-market/updates?force=1') return Promise.resolve(new Response(JSON.stringify(available)))
+      return defaultFetch(url, init)
+    })
     const first = render(<MarketSection {...props()} />)
-    fireEvent.click(screen.getByRole('button', { name: re(en.tabInstalled) }))
-    expect(await screen.findByRole('button', { name: 'Update all (1)' })).toBeTruthy()
+    const second = render(<MarketSection {...props()} surface="sidebar" />)
+    // The second surface's failed check offers the explicit retry; the first
+    // surface's older read is still pending.
+    const retries = await screen.findAllByRole('button', { name: 'Retry update check' })
+    // The first surface is still checking, so only the second surface's retry
+    // becomes available once its failed read settles.
+    await waitFor(() => { expect(retries.some(button => !(button as HTMLButtonElement).disabled)).toBe(true) })
+    const retry = within(second.container).getByRole('button', { name: 'Retry update check' })
+    await waitFor(() => { expect((retry as HTMLButtonElement).disabled).toBe(false) })
+    fireEvent.click(retry)
+    fireEvent.click(within(first.container).getByRole('button', { name: /^Installed/ }))
+    fireEvent.click(within(second.container).getByRole('button', { name: /^Installed/ }))
+    expect(await screen.findAllByRole('button', { name: 'Update all (1)' })).toHaveLength(2)
+    oldSettled = true
     await act(async () => { settleOld(new Response(JSON.stringify({ error: 'old failure' }), { status: 500 })) })
-    expect(screen.getByRole('button', { name: 'Update all (1)' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Update all (1)' })).toHaveLength(2)
     expect(screen.queryByText('Could not check for updates')).toBeNull()
     first.unmount()
+    second.unmount()
     render(<MarketSection {...props()} surface="sidebar" />)
     await openInstalled()
     expect(screen.getByRole('button', { name: 'Update all (1)' })).toBeTruthy()
@@ -3935,12 +3962,14 @@ describe('MarketSection (jsdom)', () => {
         } },
         '/dsh-market/update': { ok: true },
       })
-      render(<MarketSection {...props()} />)
-      // Update all lives on Installed (1.74). Let the first read land, then
-      // make the check that opening the Installed tab triggers fail.
+      const first = render(<MarketSection {...props()} />)
+      // Let the first read land, then have a fresh surface's check fail.
+      // Opening Installed only rereads the local list (#1441).
       await waitFor(() => expect(fetchCalls.some(call => call.path === '/dsh-market/updates')).toBe(true))
       await waitFor(() => expect(fetchCalls.some(call => call.path === '/dsh-market/installed')).toBe(true))
       fail = true
+      first.unmount()
+      render(<MarketSection {...props()} surface="sidebar" />)
       fireEvent.click(screen.getByRole('button', { name: /^Installed/ }))
       expect(await screen.findByText(en.updateCheckFailed)).toBeTruthy()
       expect(screen.getByText(en.profileBlockedBeside)).toBeTruthy()
@@ -8150,7 +8179,7 @@ describe('installed masonry layout (#273)', () => {
       .toEqual(['alpha', 'beta', 'gamma', 'delta'])
   })
 
-  it('prioritizes updatable plugins at the top of the installed list', async () => {
+  it('keeps installed rows in fixed order even when an update is available (#1437)', async () => {
     const media = {
       matches: false,
       media: '(min-width: 681px)',
@@ -8181,7 +8210,7 @@ describe('installed masonry layout (#273)', () => {
 
     const columns = [...container.querySelectorAll('[class*="masonryCol"]')] as HTMLElement[]
     expect([...columns[0]!.querySelectorAll('[class*="irowNameText"]')].map(row => row.textContent?.trim()))
-      .toEqual(['gamma', 'alpha', 'beta', 'delta'])
+      .toEqual(['alpha', 'beta', 'gamma', 'delta'])
   })
 
   it('lists enabled plugins ahead of disabled ones (#745)', async () => {
@@ -8222,7 +8251,43 @@ describe('installed masonry layout (#273)', () => {
       .toEqual(['alpha', 'gamma', 'delta', 'beta'])
   })
 
-  it('reorders once when the update check lands, then holds (#631)', async () => {
+  it('keeps disabled plugins in alphabetical order when sorted by Name (#1440)', async () => {
+    const media = {
+      matches: false,
+      media: '(min-width: 681px)',
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(() => true),
+    }
+    vi.stubGlobal('matchMedia', vi.fn(() => media))
+    stubFetch({
+      '/dsh-market/installed': {
+        profile: 'web',
+        installed: { delta: '^1.0.0', beta: '^1.0.0', alpha: '^1.0.0', gamma: '^1.0.0' },
+        live: [],
+        disabled: ['beta'],
+      },
+      '/dsh-market/updates': { updates: {} },
+    })
+    const { container } = render(<MarketSection {...props()} />)
+    await screen.findByText('dsh-loop')
+    fireEvent.click(screen.getByRole('button', { name: /Installed/ }))
+    await screen.findByText('delta')
+
+    fireEvent.click(screen.getByRole('button', { name: en.installedSort }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: en.installedSortName }))
+
+    const columns = [...container.querySelectorAll('[class*="masonryCol"]')] as HTMLElement[]
+    await waitFor(() => {
+      expect([...columns[0]!.querySelectorAll('[class*="irowNameText"]')].map(row => row.textContent?.trim()))
+        .toEqual(['alpha', 'beta', 'delta', 'gamma'])
+    })
+  })
+
+  it('does not jump when the update check lands after first paint (#1437)', async () => {
     const media = {
       matches: false,
       media: '(min-width: 681px)',
@@ -8236,10 +8301,8 @@ describe('installed masonry layout (#273)', () => {
     vi.stubGlobal('matchMedia', vi.fn(() => media))
 
     // `/installed` is a local read; `/updates` probes every package over the
-    // network. The list is therefore ALWAYS painted before the update answer
-    // exists, and holding an order fixed against that answer would leave the
-    // feature permanently inert. This gate reproduces that ordering exactly:
-    // the first updates request stays pending until the test releases it.
+    // network. Reordering when `/updates` lands made the whole Installed page
+    // jump under the user's pointer on every visit (#1437).
     const installedMapFixture = { alpha: '^1.0.0', beta: '^1.0.0', gamma: '^1.0.0', delta: '^1.0.0' }
     const baseFetch = stubFetch({
       '/dsh-market/installed': {
@@ -8247,10 +8310,6 @@ describe('installed masonry layout (#273)', () => {
         installed: installedMapFixture,
         live: [],
       },
-      // Status must agree with the installed listing. When it disagrees, the
-      // poll calls refreshInstalled(), which hands `installed` a fresh
-      // identity and re-runs the ordering memo for a reason that has nothing
-      // to do with this behaviour — masking the very freeze under test.
       '/dsh-market/status': { active: false, pnpm: true, boot: 'boot-1', restart: true, installed: installedMapFixture },
     })
     let releaseUpdates: () => void = () => {}
@@ -8272,34 +8331,24 @@ describe('installed masonry layout (#273)', () => {
 
     const names = () => [...container.querySelectorAll('[class*="masonryCol"] [class*="irowNameText"]')]
       .map(row => row.textContent?.trim())
-    // Painted before the check answers: manifest order, no sorting invented.
+    // Painted before the check answers: fixed manifest order.
     expect(names()).toEqual(['alpha', 'beta', 'gamma', 'delta'])
 
-    // The check lands — this is the one moment the order is allowed to move.
-    // Flushed with `act`, NOT `waitFor`: waiting lets the 2s status poll fire,
-    // and a poll can hand `installed` a fresh identity, which re-runs the memo
-    // for an unrelated reason and would let this test pass without the fix.
+    // When the update check lands, gamma's update badge appears in place
+    // without moving any card.
     await act(async () => { releaseUpdates() })
     await act(async () => {})
-    expect(names()).toEqual(['gamma', 'alpha', 'beta', 'delta'])
+    expect(names()).toEqual(['alpha', 'beta', 'gamma', 'delta'])
 
-    // ...and then it holds. A filter round trip must not reshuffle rows.
+    // A filter round trip and dismissing the update notice keep the exact same order.
     const searchInput = screen.getByPlaceholderText(en.searchPh)
     fireEvent.change(searchInput, { target: { value: 'a' } })
     fireEvent.change(searchInput, { target: { value: '' } })
-    expect(names()).toEqual(['gamma', 'alpha', 'beta', 'delta'])
+    expect(names()).toEqual(['alpha', 'beta', 'gamma', 'delta'])
 
-    // Dismissing the update must not reshuffle them either. `ignoredUpdateSet`
-    // sits deliberately OUTSIDE the ordering's dependencies: a dismissed row
-    // keeps its place rather than sliding down under a pointer that is already
-    // aiming at the row below. (The other inputs are the reason a second
-    // `/updates` payload is not asserted here: every path that refetches one
-    // also hands `installed` a fresh identity — the poll does it through
-    // `refreshInstalled()` — so that case would report the memo re-running for
-    // an unrelated reason, not the freeze under test.)
     await ignoreRowUntilRestart('gamma')
     await act(async () => {})
-    expect(names()).toEqual(['gamma', 'alpha', 'beta', 'delta'])
+    expect(names()).toEqual(['alpha', 'beta', 'gamma', 'delta'])
   })
 })
 
