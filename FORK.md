@@ -1,6 +1,6 @@
 # Maintenance fork
 
-The fork follows [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market) at `5c9d3e26` (`1.88.5`) and uses its online catalog.
+The fork follows [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market) at `382bb89d` (`1.88.6`) and uses its online catalog.
 
 The verification target is Windows source Web with DSH `0.3.0-rc.4`. The package peer range also accepts prior declared versions.
 
@@ -8,7 +8,7 @@ Git and npm packages include both Host `lib/` and browser `client/client.js`. `p
 
 ## Unreleased
 
-- Market 1.88.5-fork.1 keeps installed plugins in place when you reopen the tab. The market resolves npm tags such as `next` to an exact version before installation. It also recognizes themes by their scoped package names.
+- Market 1.88.6-fork.1 adds Russian UI, optional version or npm-tag installs, reorderable installed groups, complete release-note links, and retry-safe Windows profile writes. It also keeps the market usable with mode-only theme bridges.
 
 - Market 1.88.3-fork.3 keeps the original Git source when repairing interrupted updates. Select a category on a plugin card to filter the catalog.
 

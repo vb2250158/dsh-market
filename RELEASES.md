@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Market 1.88.5-fork.1 keeps installed plugins in place when you reopen the tab. The market resolves npm tags such as `next` to an exact version before installation. It also recognizes themes by their scoped package names.
-- 1.88.5-fork.1 再次打开“已安装”时，插件位置保持稳定。安装前，市场会将 `next` 等 npm 标签解析为具体版本。市场也能通过带作用域的包名识别主题。
+- Market 1.88.6-fork.1 adds Russian UI, optional version or npm-tag installs, reorderable installed groups, complete release-note links, and retry-safe Windows profile writes. It also keeps the market usable with mode-only theme bridges.
+- 1.88.6-fork.1 增加俄语界面、可选版本或 npm 标签安装、已安装分组排序、完整更新说明链接，并为 Windows 配置写入增加重试。市场也能在只提供模式的主题桥接中继续使用。
 
 - Market 1.88.3-fork.3 keeps the original Git source when repairing interrupted updates. Select a category on a plugin card to filter the catalog.
 - 1.88.3-fork.3 修复中断的更新时保留原 Git 来源。点击插件卡片上的分类即可筛选目录。
