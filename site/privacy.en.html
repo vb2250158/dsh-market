@@ -15,10 +15,11 @@
 *{margin:0;box-sizing:border-box}
 body{font-family:-apple-system,"SF Pro Text","Segoe UI","PingFang SC",sans-serif;background:var(--bg);color:var(--ink);line-height:1.65}
 .wrap{max-width:64rem;margin:0 auto;padding:0 1.5rem}
-header{display:flex;align-items:center;gap:.8rem;padding:1.4rem 0}
-header img{height:34px}
+header{display:flex;align-items:center;gap:.8rem;padding:1.4rem 0;border-bottom:1px solid var(--line)}
+header img{height:30px}
 header .grow{flex:1}
 header a{color:var(--ink2);text-decoration:none;font-size:.9rem;margin-left:1.2rem}
+header a:first-child{margin-left:0}
 header a:hover{color:var(--accent)}
 .hero{text-align:center;padding:3.5rem 0 2.5rem}
 .hero h1{font-size:clamp(1.9rem,5vw,3.1rem);font-weight:800;letter-spacing:-.02em;line-height:1.15}
@@ -36,10 +37,11 @@ header a:hover{color:var(--accent)}
 .card .ic{font-size:1.4rem}
 .card h3{font-size:1rem;margin:.6rem 0 .3rem}
 .card p{font-size:.88rem;color:var(--ink2)}
-footer{border-top:1px solid var(--line);margin-top:2rem;padding:2rem 0 3rem;font-size:.85rem;color:var(--ink3);display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between}
+footer{border-top:1px solid var(--line);margin-top:2rem;padding:2rem 0 3rem;font-size:.85rem;color:var(--ink3);display:flex;flex-wrap:wrap;gap:.6rem 1rem;justify-content:space-between}
 footer a{color:var(--ink2);text-decoration:none}
 footer a:hover{color:var(--accent)}
-@media(max-width:640px){.install{flex-direction:column;font-size:.8rem}}
+footer .disclaimer{flex-basis:100%;font-size:.8rem;color:var(--ink3)}
+@media(max-width:640px){header{flex-wrap:wrap;row-gap:.35rem}header img{height:26px}header a{margin-left:.9rem;white-space:nowrap;flex:none}header .grow{display:none}.install{flex-direction:column;font-size:.8rem}}
 
 .prose{max-width:44rem;margin:0 auto}
 .prose h2{font-size:1.12rem;margin:2rem 0 .6rem}
@@ -57,15 +59,21 @@ footer a:hover{color:var(--accent)}
 <body>
 <div class="wrap">
 <header>
-  <a href="/"><strong>dsh-market</strong></a>
-  <span><a href="/zh/privacy/">中文</a></span>
+  <a href="/"><img src="/assets/wordmark.svg" alt="dsh-market"></a>
+  <span class="grow"></span>
+  <a href="/guides/">Guides</a>
+  <a href="/report/">Report</a>
+  <a href="/install/">Install</a>
+  <a href="/about/">About</a>
+  <a href="https://github.com/dsh-market/dsh-market" rel="noopener">GitHub</a>
+  <a href="/zh/privacy/" hreflang="zh" rel="alternate">中文</a>
 </header>
 <main class="prose">
 <h1>Privacy</h1>
-<p class="updated">Last updated 2026-08-30. This page describes this website and the dsh-market plugin. It is written from the code, not from intent — every claim below is checkable in <a href="https://github.com/dsh-market/dsh-market">the repository</a>.</p>
+<p class="updated">Last updated 2026-12-21. This page describes this website and the dsh-market plugin. It is written from the code, not from intent — every claim below is checkable in <a href="https://github.com/dsh-market/dsh-market">the repository</a>.</p>
 
 <h2>The short version</h2>
-<p>The plugin sends nothing about you anywhere. It downloads what you ask it to download. This website counts visits without cookies and without identifying you, and carries no advertising.</p>
+<p>The plugin sends an anonymous daily count unless you turn it off in Settings. This website counts visits without cookies and carries no advertising.</p>
 
 <h2>This website (dshmarket.com)</h2>
 
@@ -82,7 +90,7 @@ footer a:hover{color:var(--accent)}
 <p>The site is served by <strong>GitHub Pages</strong>. Like any web server, GitHub receives your IP address in order to answer the request. See the <a href="https://docs.github.com/site-policy/privacy-policies/github-privacy-statement">GitHub Privacy Statement</a>.</p>
 
 <h3>Cookies</h3>
-<p>This site sets none of its own, and carries no advertising. Nothing here is served by a third party, so no one else can set a cookie for you from this site.</p>
+<p>This site sets no cookies of its own and carries no advertising.</p>
 
 <h2>The dsh-market plugin</h2>
 <p>The plugin runs inside your own DeepSeek Harness, on your machine. There is no dsh-market account. One anonymous count a day, no personal information, can be turned off in Settings: a random install ID, the market version, the DSH version, desktop or web, the download region, and whether you opened the market that day (only that you did, not what you did there). We cannot see what you install.</p>
@@ -112,8 +120,9 @@ footer a:hover{color:var(--accent)}
 
 </main>
 <footer>
-  <span>MIT · <a href="https://github.com/dsh-market/dsh-market">dsh-market/dsh-market</a></span>
+  <span>MIT · <a href="https://github.com/dsh-market/dsh-market" rel="noopener">dsh-market/dsh-market</a> · <a href="/about/">About</a> · <a href="/contact/">Contact</a> · <a href="/terms/">Terms</a> · <a href="/privacy/">Privacy</a></span>
   <span><a href="/">&larr; Back to home</a></span>
+  <span class="disclaimer">__T_DISCLAIMER__</span>
 </footer>
 </div>
 </body>

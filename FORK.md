@@ -1,12 +1,14 @@
 # Maintenance fork
 
-The fork follows [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market) at `382bb89d` (`1.88.6`) and uses its online catalog.
+The fork follows [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market) at `28c24641` (`1.88.7`) and uses its online catalog.
 
 The verification target is Windows source Web with DSH `0.3.0-rc.4`. The package peer range also accepts prior declared versions.
 
 Git and npm packages include both Host `lib/` and browser `client/client.js`. `prepare` uses these shipped artifacts when all declared Host and Client exports exist; a source checkout missing an exported artifact runs the existing build. `prepack` uses the same artifact check before package preflight. Developers rebuild changed source explicitly with `npm run build`. The upstream catalog remains authoritative. `DSHM_REGISTRY_URL` can select a dedicated test catalog for isolated acceptance; it replaces the upstream catalog and is not set by this fork.
 
 ## Unreleased
+
+- Market 1.88.7-fork.1 lets you check installed plugins against a DSH version before upgrading. It shows which plugins need updates and when held releases become available. The market reuses unchanged notification data and ignores configuration lookups in comments.
 
 - Market 1.88.6-fork.1 adds Russian UI, optional version or npm-tag installs, reorderable installed groups, complete release-note links, and retry-safe Windows profile writes. It also keeps the market usable with mode-only theme bridges.
 

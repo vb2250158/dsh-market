@@ -111,11 +111,10 @@ const TESTED = loadTested()
 const categoryPath = (loc, id) => `${loc.urlPath}categories/${id}/`
 const CATEGORY_IDS = Object.keys(registry.categories ?? {}).filter((id) => plugins.filter((p) => p.category === id).length >= MIN_PER_CATEGORY)
 const CATEGORY_ID_SET = new Set(CATEGORY_IDS)
-// Flagship high-volume categories kept indexed with full editorial guides.
-// Remaining niche categories stay live (200 OK) for visitors with noindex, follow
-// and no ad script so the sitemap stays focused on original content rather than
-// templated outbound-link tables.
-const INDEXED_CATEGORY_IDS = new Set(['ui', 'tools', 'session', 'workflow', 'dev', 'model', 'memory', 'theme'])
+// All category pages stay live (200 OK) for visitors with noindex, follow and
+// no ad script so the sitemap stays focused on original editorial guides, data
+// reports, and policy pages rather than templated outbound-link tables.
+const INDEXED_CATEGORY_IDS = new Set()
 
 // ── landing-page catalog ────────────────────────────────────────────────────
 // Curated preview of the catalog alongside our original guides and reports,
@@ -276,6 +275,8 @@ for (const loc of LOCALES) {
     .replaceAll('__NAV_REPORT__', () => esc(ui.navReport))
     .replaceAll('__HOME__', () => loc.urlPath)
     .replaceAll('__ABOUT__', () => loc.aboutPath)
+    .replaceAll('__CONTACT__', () => loc.contactPath)
+    .replaceAll('__TERMS__', () => loc.termsPath)
     .replaceAll('__PRIVACY__', () => loc.privacyPath)
     .replaceAll('__LOCALE_LINKS__', () => localeLinks(loc, (l) => l.installPath))
   write(loc.installPath, applyStrings(page, loc))
@@ -307,6 +308,8 @@ ${c.items.map((p) => `    <li><a href="${pluginPath(loc, p.slug)}"><span class="
     .replaceAll('__HOME__', () => loc.urlPath)
     .replaceAll('__INSTALL__', () => loc.installPath)
     .replaceAll('__ABOUT__', () => loc.aboutPath)
+    .replaceAll('__CONTACT__', () => loc.contactPath)
+    .replaceAll('__TERMS__', () => loc.termsPath)
     .replaceAll('__PRIVACY__', () => loc.privacyPath)
     .replaceAll('__LOCALE_LINKS__', () => localeLinks(loc, (l) => l.browsePath))
     .replaceAll('__JUMP__', () => jump)
@@ -326,6 +329,10 @@ function articlePage(loc, { title, desc, urlPath, pathFor, body, type = 'Article
     .replaceAll('__GUIDES__', () => guidesPath(loc))
     .replaceAll('__REPORT__', () => reportPath(loc))
     .replaceAll('__TESTED__', () => testedPath(loc))
+    .replaceAll('__ABOUT__', () => loc.aboutPath)
+    .replaceAll('__CONTACT__', () => loc.contactPath)
+    .replaceAll('__TERMS__', () => loc.termsPath)
+    .replaceAll('__PRIVACY__', () => loc.privacyPath)
     .replace(/__GUIDE_([a-z-]+)__/g, (_, slug) => guidePath(loc, slug))
   const mainLd = {
     '@context': 'https://schema.org', '@type': type, headline: title, description: desc,
@@ -352,6 +359,8 @@ function articlePage(loc, { title, desc, urlPath, pathFor, body, type = 'Article
     .replaceAll('__NAV_GUIDES__', () => esc(ui.navGuides))
     .replaceAll('__NAV_REPORT__', () => esc(ui.navReport))
     .replaceAll('__ABOUT__', () => loc.aboutPath)
+    .replaceAll('__CONTACT__', () => loc.contactPath)
+    .replaceAll('__TERMS__', () => loc.termsPath)
     .replaceAll('__PRIVACY__', () => loc.privacyPath)
     .replaceAll('__LOCALE_LINKS__', () => localeLinks(loc, pathFor))
     .replaceAll('__BODY__', () => resolved)
@@ -403,6 +412,18 @@ for (const loc of LOCALES) {
     title: ui.aboutTitle, desc: ui.aboutDesc, urlPath: loc.aboutPath, pathFor: (l) => l.aboutPath,
     type: 'AboutPage',
     body: fs.readFileSync(loc.about, 'utf8'),
+  })
+  if (!fs.existsSync(loc.contact)) { console.error(`${loc.contact} is missing`); process.exit(1) }
+  articlePage(loc, {
+    title: ui.contactTitle, desc: ui.contactDesc, urlPath: loc.contactPath, pathFor: (l) => l.contactPath,
+    type: 'ContactPage',
+    body: fs.readFileSync(loc.contact, 'utf8'),
+  })
+  if (!fs.existsSync(loc.terms)) { console.error(`${loc.terms} is missing`); process.exit(1) }
+  articlePage(loc, {
+    title: ui.termsTitle, desc: ui.termsDesc, urlPath: loc.termsPath, pathFor: (l) => l.termsPath,
+    type: 'WebPage',
+    body: fs.readFileSync(loc.terms, 'utf8'),
   })
   for (const id of CATEGORY_IDS) {
     const cu = CAT_UI[loc.code]
@@ -487,6 +508,8 @@ ${urlEntry(reportPath, updated, 'daily')}
 ${TESTED ? urlEntry(testedPath, updated, 'monthly') : ''}
 ${indexedCategories.map((id) => urlEntry((l) => categoryPath(l, id), updated, 'weekly')).join('\n')}
 ${urlEntry((l) => l.aboutPath, updated, 'yearly')}
+${urlEntry((l) => l.contactPath, updated, 'yearly')}
+${urlEntry((l) => l.termsPath, updated, 'yearly')}
 ${urlEntry((l) => l.privacyPath, updated, 'yearly')}
 </urlset>
 `)
@@ -522,5 +545,5 @@ if (fs.existsSync(INDEX_FILE)) {
 
 // Real pages only: the stubs are redirects, not content, and counting them as
 // pages is how the deploy looked four times larger than it is.
-const pages = LOCALES.length * (5 + 2 + GUIDES.length + (TESTED ? 1 : 0) + CATEGORY_IDS.length) // index, browse, install, about, privacy, guides index, report, guides, tested, categories
+const pages = LOCALES.length * (7 + 2 + GUIDES.length + (TESTED ? 1 : 0) + CATEGORY_IDS.length) // index, browse, install, about, contact, terms, privacy, guides index, report, guides, tested, categories
 console.log(`site built: ${pages} pages (${indexedCategories.length * LOCALES.length} indexed category pages, ${plugins.length} redirect stubs × ${LOCALES.length} locales)`)

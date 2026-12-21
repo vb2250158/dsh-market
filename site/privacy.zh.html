@@ -15,10 +15,11 @@
 *{margin:0;box-sizing:border-box}
 body{font-family:-apple-system,"SF Pro Text","Segoe UI","PingFang SC",sans-serif;background:var(--bg);color:var(--ink);line-height:1.65}
 .wrap{max-width:64rem;margin:0 auto;padding:0 1.5rem}
-header{display:flex;align-items:center;gap:.8rem;padding:1.4rem 0}
-header img{height:34px}
+header{display:flex;align-items:center;gap:.8rem;padding:1.4rem 0;border-bottom:1px solid var(--line)}
+header img{height:30px}
 header .grow{flex:1}
 header a{color:var(--ink2);text-decoration:none;font-size:.9rem;margin-left:1.2rem}
+header a:first-child{margin-left:0}
 header a:hover{color:var(--accent)}
 .hero{text-align:center;padding:3.5rem 0 2.5rem}
 .hero h1{font-size:clamp(1.9rem,5vw,3.1rem);font-weight:800;letter-spacing:-.02em;line-height:1.15}
@@ -36,10 +37,11 @@ header a:hover{color:var(--accent)}
 .card .ic{font-size:1.4rem}
 .card h3{font-size:1rem;margin:.6rem 0 .3rem}
 .card p{font-size:.88rem;color:var(--ink2)}
-footer{border-top:1px solid var(--line);margin-top:2rem;padding:2rem 0 3rem;font-size:.85rem;color:var(--ink3);display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between}
+footer{border-top:1px solid var(--line);margin-top:2rem;padding:2rem 0 3rem;font-size:.85rem;color:var(--ink3);display:flex;flex-wrap:wrap;gap:.6rem 1rem;justify-content:space-between}
 footer a{color:var(--ink2);text-decoration:none}
 footer a:hover{color:var(--accent)}
-@media(max-width:640px){.install{flex-direction:column;font-size:.8rem}}
+footer .disclaimer{flex-basis:100%;font-size:.8rem;color:var(--ink3)}
+@media(max-width:640px){header{flex-wrap:wrap;row-gap:.35rem}header img{height:26px}header a{margin-left:.9rem;white-space:nowrap;flex:none}header .grow{display:none}.install{flex-direction:column;font-size:.8rem}}
 
 .prose{max-width:44rem;margin:0 auto}
 .prose h2{font-size:1.12rem;margin:2rem 0 .6rem}
@@ -57,15 +59,21 @@ footer a:hover{color:var(--accent)}
 <body>
 <div class="wrap">
 <header>
-  <a href="/zh/"><strong>dsh-market</strong></a>
-  <span><a href="/privacy/">English</a></span>
+  <a href="/zh/"><img src="/assets/wordmark.svg" alt="dsh-market"></a>
+  <span class="grow"></span>
+  <a href="/zh/guides/">使用指南</a>
+  <a href="/zh/report/">生态报告</a>
+  <a href="/zh/install/">安装插件</a>
+  <a href="/zh/about/">关于</a>
+  <a href="https://github.com/dsh-market/dsh-market" rel="noopener">GitHub</a>
+  <a href="/privacy/" hreflang="en" rel="alternate">English</a>
 </header>
 <main class="prose">
-<h1>隐私说明</h1>
-<p class="updated">最后更新 2026-08-30。本页说明本网站与 dsh-market 插件的数据处理方式。内容依据代码写成，而非依据意图——下面每一条都可以在<a href="https://github.com/dsh-market/dsh-market">代码仓库</a>里核对。</p>
+<h1>隐私政策</h1>
+<p class="updated">最后更新 2026-12-21。本页说明本网站与 dsh-market 插件的数据处理方式。内容依据代码写成，而非依据意图——下面每一条都可以在<a href="https://github.com/dsh-market/dsh-market">代码仓库</a>里核对。</p>
 
 <h2>一句话版本</h2>
-<p>插件不会把关于你的任何信息发到任何地方，它只下载你让它下载的东西。本网站统计访问量的部分不使用 cookie、也不识别你的身份；网站上没有任何广告，也没有广告相关的 cookie。</p>
+<p>插件每天发送一次匿名计数，可在设置中关闭。本网站统计访问量时不使用 cookie，网站上没有广告。</p>
 
 <h2>本网站（dshmarket.com）</h2>
 
@@ -82,7 +90,7 @@ footer a:hover{color:var(--accent)}
 <p>本站由 <strong>GitHub Pages</strong> 提供服务。和任何网页服务器一样，GitHub 会为了响应请求而收到你的 IP 地址。详见 <a href="https://docs.github.com/site-policy/privacy-policies/github-privacy-statement">GitHub 隐私声明</a>。</p>
 
 <h3>Cookie</h3>
-<p>本站自身不设置任何 cookie，也没有任何广告。这里没有任何第三方脚本，所以没有别人能从本站给你设置 cookie。</p>
+<p>本站自身不设置任何 cookie，也没有广告。</p>
 
 <h2>dsh-market 插件</h2>
 <p>插件运行在你自己的 DeepSeek Harness 里，在你自己的机器上。没有 dsh-market 账号。每天一次匿名计数，不含任何个人信息，可在设置里关闭：只含随机安装编号、市场版本、DSH 版本、桌面端或网页端、下载区域，以及当天有没有打开过市场（只记「打开过」，不记你在里面做了什么）。<strong>我们无法知道你装了什么。</strong></p>
@@ -112,8 +120,9 @@ footer a:hover{color:var(--accent)}
 
 </main>
 <footer>
-  <span>MIT · <a href="https://github.com/dsh-market/dsh-market">dsh-market/dsh-market</a></span>
+  <span>MIT · <a href="https://github.com/dsh-market/dsh-market" rel="noopener">dsh-market/dsh-market</a> · <a href="/zh/about/">关于</a> · <a href="/zh/contact/">联系我们</a> · <a href="/zh/terms/">使用条款</a> · <a href="/zh/privacy/">隐私政策</a></span>
   <span><a href="/zh/">&larr; 返回首页</a></span>
+  <span class="disclaimer">__T_DISCLAIMER__</span>
 </footer>
 </div>
 </body>
