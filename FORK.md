@@ -8,6 +8,8 @@ Git and npm packages include both Host `lib/` and browser `client/client.js`. `p
 
 ## Unreleased
 
+- Market 1.88.7-fork.2 creates, renames, moves, and deletes groups locally, even when the catalog is unavailable. Membership changes and group switches still check theme restrictions.
+
 - Market 1.88.7-fork.1 lets you check installed plugins against a DSH version before upgrading. It shows which plugins need updates and when held releases become available. The market reuses unchanged notification data and ignores configuration lookups in comments.
 
 - Market 1.88.6-fork.1 adds Russian UI, optional version or npm-tag installs, reorderable installed groups, complete release-note links, and retry-safe Windows profile writes. It also keeps the market usable with mode-only theme bridges.

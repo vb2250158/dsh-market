@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Market 1.88.7-fork.2 creates, renames, moves, and deletes groups locally, even when the catalog is unavailable. Membership changes and group switches still check theme restrictions.
+- 1.88.7-fork.2 在本地创建、重命名、移动和删除分组，目录不可用时也能操作。调整成员和批量开关插件时仍会检查主题互斥规则。
+
 - Market 1.88.7-fork.1 lets you check installed plugins against a DSH version before upgrading. It shows which plugins need updates and when held releases become available. The market reuses unchanged notification data and ignores configuration lookups in comments.
 - 1.88.7-fork.1 支持在升级前选择目标 DSH 版本，查看哪些插件需要更新、哪些版本还需等待。市场会复用未变化的通知数据，检查插件时也会跳过注释里的配置查询。
 
