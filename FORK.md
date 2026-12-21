@@ -1,12 +1,14 @@
 # Maintenance fork
 
-The fork follows [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market) at `28c24641` (`1.88.7`) and uses its online catalog.
+The fork follows [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market) at `be75b052` (`1.88.8`) and uses its online catalog.
 
 The verification target is Windows source Web with DSH `0.3.0-rc.4`. The package peer range also accepts prior declared versions.
 
 Git and npm packages include both Host `lib/` and browser `client/client.js`. `prepare` uses these shipped artifacts when all declared Host and Client exports exist; a source checkout missing an exported artifact runs the existing build. `prepack` uses the same artifact check before package preflight. Developers rebuild changed source explicitly with `npm run build`. The upstream catalog remains authoritative. `DSHM_REGISTRY_URL` can select a dedicated test catalog for isolated acceptance; it replaces the upstream catalog and is not set by this fork.
 
 ## Unreleased
+
+- Market 1.88.8-fork.1 loads more cards as you scroll without moving earlier cards. The image viewer preloads adjacent screenshots and lets you retry a failed download. Animations respect reduced motion.
 
 - Market 1.88.7-fork.2 creates, renames, moves, and deletes groups locally, even when the catalog is unavailable. Membership changes and group switches still check theme restrictions.
 

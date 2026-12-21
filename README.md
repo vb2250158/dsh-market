@@ -1,5 +1,7 @@
 This maintenance fork targets the Windows source-Web host DSH `0.3.0-rc.4` with the upstream market and online catalog. See [FORK.md](FORK.md) for the pinned source and tested environment.
 
+Market 1.88.8-fork.1 loads more cards as you scroll without moving earlier cards. The image viewer preloads adjacent screenshots and lets you retry a failed download. Animations respect reduced motion.
+
 Market 1.88.7-fork.2 creates, renames, moves, and deletes groups locally, even when the catalog is unavailable. Membership changes and group switches still check theme restrictions.
 
 Market 1.88.7-fork.1 lets you check installed plugins against a DSH version before upgrading. It shows which plugins need updates and when held releases become available. The market reuses unchanged notification data and ignores configuration lookups in comments.

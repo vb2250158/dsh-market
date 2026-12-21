@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Market 1.88.8-fork.1 loads more cards as you scroll without moving earlier cards. The image viewer preloads adjacent screenshots and lets you retry a failed download. Animations respect reduced motion.
+- 1.88.8-fork.1 滚动时会自动加载更多卡片，已有卡片保持原位。查看截图时会预加载相邻图片，加载失败后可以重试。动效遵循系统的减少动态效果设置。
+
 - Market 1.88.7-fork.2 creates, renames, moves, and deletes groups locally, even when the catalog is unavailable. Membership changes and group switches still check theme restrictions.
 - 1.88.7-fork.2 在本地创建、重命名、移动和删除分组，目录不可用时也能操作。调整成员和批量开关插件时仍会检查主题互斥规则。
 
