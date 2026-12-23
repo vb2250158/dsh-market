@@ -14963,6 +14963,12 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 		// src/client/sponsored-plugins.ts
 		const today = () => (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
 		const keyOf = (value) => value.trim().toLowerCase().replace(/\.git$/, "").replace(/\/+$/, "");
+		/**
+		* Additional plugins pinned at the front of "Recently added" immediately after
+		* active sponsors' own plugins, without creating a sponsor bar/README entry or
+		* attaching another sponsor's logo or click tracking URL.
+		*/
+		const PINNED_RECENT_PLUGINS = ["dsh-tokenbank-provider", "https://github.com/skillpie/dsh-plugins/tree/main/dsh-tokenbank-provider"];
 		const active = (sponsors = SPONSORS) => sponsors.filter((sponsor) => sponsor.until === null || sponsor.until >= today());
 		/** The sponsor that owns this plugin, or undefined. */
 		function sponsorOfPlugin(plugin, sponsors = SPONSORS) {
@@ -14971,13 +14977,14 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			return active(sponsors).find((sponsor) => sponsor.plugins.some((item) => names.includes(keyOf(item))));
 		}
 		/**
-		* The strip with sponsors' plugins first, in sponsor order, whether or not
-		* they are recent. Each plugin appears once; `eligible` drops the ones the
-		* user has blocked or the host cannot run.
+		* The strip with sponsors' plugins first, in sponsor order (followed by any
+		* extra pinned recent plugins), whether or not they are recent. Each plugin
+		* appears once; `eligible` drops the ones the user has blocked or the host
+		* cannot run.
 		*/
-		function withSponsoredFirst(all, recent, eligible = () => true, sponsors = SPONSORS) {
+		function withSponsoredFirst(all, recent, eligible = () => true, sponsors = SPONSORS, extraPinned = sponsors === SPONSORS ? PINNED_RECENT_PLUGINS : []) {
 			if (!orgPolicy().sponsors) return [...recent];
-			const order = active(sponsors).flatMap((sponsor) => sponsor.plugins.map(keyOf));
+			const order = [...active(sponsors).flatMap((sponsor) => sponsor.plugins.map(keyOf)), ...extraPinned.map(keyOf)];
 			if (order.length === 0) return [...recent];
 			const rank = (plugin) => {
 				const at = order.findIndex((item) => item === keyOf(plugin.npm ?? "") || item === keyOf(plugin.url));
@@ -21529,7 +21536,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			});
 		}
 		// src/client/client-version.ts
-		const CLIENT_VERSION = "1.88.8-fork.1";
+		const CLIENT_VERSION = "1.88.9-fork.1";
 		/** Numeric x.y.z comparison; prerelease tags are ignored. null if either is not a version. */
 		function compareMarketVersions(a, b) {
 			const parse = (v) => {
@@ -22340,7 +22347,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
 								className: Market_module_css_default.grow,
 								children: [
-									t("staleBanner").replace("{0}", "1.88.8-fork.1").replace("{1}", version ?? ""),
+									t("staleBanner").replace("{0}", "1.88.9-fork.1").replace("{1}", version ?? ""),
 									" ",
 									hostCaps.selfReload || restartEnabled && restartReachable && debuggerLatch === null ? null : t(hostCaps.desktop ? "staleDesktopHint" : "staleManualHint"),
 									reloadingSelf === "failed" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [" ", reloadError !== "" ? reloadError : t(hostCaps.desktop ? "staleDesktopHint" : "staleManualHint")] })
@@ -26921,7 +26928,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 											onChange: (e) => setInstallVersion(e.target.value)
 										})
 									}),
-									requestedVersion === "" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ConfirmFold, {
+									!confirmingInstalled && requestedVersion === "" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ConfirmFold, {
 										icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ConfirmTerminalIcon, {}),
 										title: t("cmdDetails"),
 										open: cmdOpen,
