@@ -176,9 +176,12 @@ describe('maintained manifest Settings peer', () => {
     const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
     const matrix = ci.match(/^\s+dsh:\s*\[([^\]]+)\]/m)?.[1] ?? ''
     const versions = [...matrix.matchAll(/'([^']+)'/g)].map(match => match[1]!)
-    expect(versions).toEqual(['0.3.0-rc.4'])
-    for (const version of [...versions, '0.2.2-rc.1', '0.2.3-alpha.3', '0.2.3-alpha.4', '0.3.0-alpha.1', '0.3.0-rc.2', '0.3.0-rc.3']) {
+    expect(versions).toEqual(['0.4.0-alpha.1'])
+    for (const version of [...versions, '0.3.0-rc.4', '0.2.2-rc.1', '0.2.3-alpha.3', '0.2.3-alpha.4', '0.3.0-alpha.1', '0.3.0-rc.2', '0.3.0-rc.3']) {
       expect(satisfiesRange(version, range), version).toBe(true)
+    }
+    for (const version of ['0.4.0-alpha.2', '0.4.0-rc.1', '0.4.0']) {
+      expect(satisfiesRange(version, range), version).toBe(false)
     }
   })
 })

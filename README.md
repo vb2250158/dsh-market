@@ -1,4 +1,4 @@
-This maintenance fork targets the Windows source-Web host DSH `0.3.0-rc.4` with the upstream market and online catalog. See [FORK.md](FORK.md) for the pinned source and tested environment.
+This maintenance fork targets the Windows source-Web host DSH `0.4.0-alpha.1` with the upstream market and online catalog. See [FORK.md](FORK.md) for the pinned source and tested environment.
 
 Market 1.88.8-fork.1 loads more cards as you scroll without moving earlier cards. The image viewer preloads adjacent screenshots and lets you retry a failed download. Animations respect reduced motion.
 
