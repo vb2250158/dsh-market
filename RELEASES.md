@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Market 1.88.10-fork.1 keeps the Tasks popover above catalog cards and recognizes an existing GitHub plugin when pnpm rewrites its install source.
+- 1.88.10-fork.1 让任务浮窗显示在插件卡片上方，并识别 pnpm 改写安装来源后的现有 GitHub 插件。
+
 - Market 1.88.8-fork.1 loads more cards as you scroll without moving earlier cards. The image viewer preloads adjacent screenshots and lets you retry a failed download. Animations respect reduced motion.
 - 1.88.8-fork.1 滚动时会自动加载更多卡片，已有卡片保持原位。查看截图时会预加载相邻图片，加载失败后可以重试。动效遵循系统的减少动态效果设置。
 

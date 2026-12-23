@@ -1,12 +1,14 @@
 # Maintenance fork
 
-The fork follows [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market) at `e2d80846` (`1.88.9`) and uses its online catalog.
+The fork follows [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market) at `a98a47a7` (`1.88.10`) and uses its online catalog.
 
 The verification target is Windows source Web with DSH `0.4.0-alpha.1`. The Web test builds the source CLI at e018ed8b99eca2bef24dcd5299146e4e9ab002c4 and runs the packed plugin in an isolated profile. The package peer range also accepts the previously declared versions.
 
 Git and npm packages include both Host `lib/` and browser `client/client.js`. `prepare` uses these shipped artifacts when all declared Host and Client exports exist; a source checkout missing an exported artifact runs the existing build. `prepack` uses the same artifact check before package preflight. Developers rebuild changed source explicitly with `npm run build`. The upstream catalog remains authoritative. `DSHM_REGISTRY_URL` can select a dedicated test catalog for isolated acceptance; it replaces the upstream catalog and is not set by this fork.
 
 ## Unreleased
+
+- Market 1.88.10-fork.1 keeps the Tasks popover above catalog cards and recognizes GitHub installs when pnpm rewrites the source for an existing package. It declares the upstream DSH engine range and keeps the fork's package peer ranges.
 
 - Market 1.88.9-fork.1 keeps pnpm's named Windows installation errors, enables switching subagent provider bundles, hides install instructions in installed plugin details, and updates the catalog website guide navigation.
 
