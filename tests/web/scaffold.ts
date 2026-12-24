@@ -77,6 +77,8 @@ export interface WebScaffold {
    * Node-side call, and bare `fetch` only to assert that refusal.
    */
   api(path: string, init?: RequestInit): Promise<Response>
+  /** Install a test tarball using this profile's package manager settings. */
+  installLocalPackage(tarball: string): Promise<void>
   /** Stop dsh and boot it again on the same DSH_HOME, same port. */
   restart(): Promise<void>
   /**
@@ -525,6 +527,8 @@ export async function waitMarketCatalog(
 }
 
 export interface ScaffoldOptions {
+  /** Use pnpm hard links from a store owned by this profile. */
+  hardlinkPackages?: boolean
   /**
    * Fixture directories under `tests/web/fixtures` to publish to a local
    * npm registry and list in a curated catalog the market is pointed at.
@@ -651,7 +655,15 @@ export async function launchMarketScaffold(options: ScaffoldOptions = {}): Promi
   // finding the workspace root. Give DSH the same spelling so pnpm records
   // this profile's dependencies under the root importer (.) for rollback.
   const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'dshm-e2e-home-')))
-  let env: NodeJS.ProcessEnv = { ...process.env, DSH_HOME: home, CI: 'true' }
+  let env: NodeJS.ProcessEnv = {
+    ...process.env,
+    DSH_HOME: home,
+    CI: 'true',
+    ...(options.hardlinkPackages === true ? {
+      npm_config_package_import_method: 'hardlink',
+      npm_config_store_dir: join(home, 'pnpm-store'),
+    } : {}),
+  }
 
   // prepack builds lib/ + client and runs the preflight guard. The market's
   // own install resolves from the real npm registry — it has dependencies.
@@ -827,6 +839,7 @@ export async function launchMarketScaffold(options: ScaffoldOptions = {}): Promi
       if (sessionCookie !== null) headers.set('cookie', sessionCookie)
       return fetch(`${baseUrl}${path}`, { ...init, headers })
     },
+    installLocalPackage: tarball => runAsync(`${command} plugin --profile web add ${JSON.stringify(tarball)}`, env, DSH_CWD),
     /**
      * Stop dsh and start it again on the same DSH_HOME. This is the only way
      * to observe what the market's file-level work actually did: the profile

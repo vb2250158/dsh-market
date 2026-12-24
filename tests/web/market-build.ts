@@ -4,15 +4,13 @@
  * newer version, added with `dsh plugin add`. Shared by the self-reload specs.
  */
 
-import { exec, execSync, spawnSync } from 'node:child_process'
-import { existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { execSync, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { compareVersions } from '../../src/updates.ts'
 import { dshCommand } from './scaffold.ts'
 import type { WebScaffold } from './scaffold.ts'
-
-const execAsync = promisify(exec)
 
 /** Read the CLI version independently of the market operation under test. */
 export function dshHostVersion(): string | null {
@@ -43,12 +41,9 @@ export interface BuildOptions {
   /** The build loads fine and throws when started. */
   breakApply?: boolean
   /**
-   * Give every file whose content did not change the identity it had (same
-   * inode and time), the way pnpm's hard links from its store do on Linux.
-   * The host replaces a module only when its file's identity changed, so this
-   * is the difference between "every module is replaced" (a copying or
-   * cloning pnpm, as on macOS) and "only the changed ones are" — the case
-   * where state kept by an UNCHANGED module has to be right.
+   * Verify that pnpm kept the inode and modification time of unchanged
+   * modules. The scaffold must install from its own hard-link store so the
+   * test exercises state held by a module that HMR will reuse.
    */
   keepIdentity?: boolean
 }
@@ -67,6 +62,11 @@ function baseTarball(scaffold: WebScaffold): string {
 
 export function baseVersion(scaffold: WebScaffold): string {
   return (JSON.parse(execSync(`tar xzOf ${JSON.stringify(baseTarball(scaffold))} package/package.json`, { encoding: 'utf8' })) as { version: string }).version
+}
+
+function moduleIdentity(filename: string): string {
+  const { ino, size, mtimeMs } = statSync(filename)
+  return `${ino}:${size}:${mtimeMs}`
 }
 
 /**
@@ -114,24 +114,24 @@ export function apply(ctx, config) {
   const tarball = join(scaffold.home, `dshmarket-${version}.tgz`)
   execSync(`tar czf ${JSON.stringify(tarball)} -C ${JSON.stringify(work)} package`)
   const installedLib = join(scaffold.home, 'profiles', 'web', 'node_modules', 'dshmarket', 'lib')
-  const kept = join(scaffold.home, `identity-${String(n)}`)
+  const installedEntry = join(installedLib, 'index.js')
+  const kept = new Map<string, string>()
+  const oldEntry = options.keepIdentity === true ? moduleIdentity(installedEntry) : undefined
   if (options.keepIdentity === true) {
-    mkdirSync(kept)
-    for (const name of readdirSync(installedLib).filter(file => file.endsWith('.js'))) linkSync(join(installedLib, name), join(kept, name))
+    for (const name of readdirSync(installedLib).filter(file => file.endsWith('.js'))) {
+      const current = join(installedLib, name)
+      const replacement = join(work, 'package', 'lib', name)
+      if (existsSync(replacement) && readFileSync(current).equals(readFileSync(replacement))) {
+        kept.set(current, moduleIdentity(current))
+      }
+    }
+    assert(kept.has(join(installedLib, 'hot.js')), 'the replacement should reuse Market hot-mount state')
   }
-  // The install may request packages from the fixture registry in this
-  // process. Keep the event loop free to serve those requests.
-  await execAsync(`${dshCommand()} plugin --profile web add ${JSON.stringify(tarball)}`, {
-    env: { ...process.env, DSH_HOME: scaffold.home, CI: 'true' },
-    cwd: process.env.DSHM_E2E_DSH_CWD ?? process.cwd(),
-    timeout: 300_000,
-  })
-  if (options.keepIdentity === true) {
-    for (const name of readdirSync(kept)) {
-      const now = join(installedLib, name)
-      if (!existsSync(now) || !readFileSync(now).equals(readFileSync(join(kept, name)))) continue
-      rmSync(now)
-      linkSync(join(kept, name), now)
+  await scaffold.installLocalPackage(tarball)
+  if (oldEntry !== undefined) {
+    assert.notEqual(moduleIdentity(installedEntry), oldEntry, 'the new Market entry must have a different identity')
+    for (const [file, identity] of kept) {
+      assert.equal(moduleIdentity(file), identity, `pnpm changed the identity of ${file}`)
     }
   }
   return version

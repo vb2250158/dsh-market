@@ -59,6 +59,7 @@ describe.skipIf(!HOST_CAN_SWAP).sequential('web e2e: the market reloads its own 
 
   beforeAll(async () => {
     scaffold = await launchMarketScaffold({
+      hardlinkPackages: true,
       fixtures: [
         'fixture-a',
         'fixture-client',
