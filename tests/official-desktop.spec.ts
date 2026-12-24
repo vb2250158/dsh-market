@@ -1129,4 +1129,29 @@ writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name, version, dsh: { 
       await runtime.dispose()
     }
   })
+
+  it('names the previously cancelled operation when Desktop is still cleaning up (#1475)', async () => {
+    const service = manager()
+    const target = '@fixture/cancelled-plugin@1.0.0'
+    const { promise, resolve: finish } = Promise.withResolvers<{ application: string }>()
+    service.installBundle.mockReturnValueOnce(promise)
+    const runtime = createOfficialDesktopRuntime(() => service, 'desktop', profile())
+    try {
+      const first = runtime.runPlugin('desktop', ['add', target])
+      expect(runtime.cancelActive()).toBe(true)
+      expect(service.cancelInstall).toHaveBeenCalledTimes(1)
+
+      const second = await runtime.runPlugin('desktop', ['add', 'dshmarket@1.88.10'])
+      expect(second.busy).toBe(true)
+      expect(second.exitCode).toBe(127)
+      expect(second.stderr).toContain(target)
+      expect(second.stderr).toContain('还在收尾')
+
+      finish({ application: 'cancelled' })
+      await expect(first).resolves.toMatchObject({ exitCode: 1, cancelled: true })
+    } finally {
+      finish({ application: 'cancelled' })
+      await runtime.dispose()
+    }
+  })
 })

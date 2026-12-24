@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Market 1.88.11-fork.1 keeps Tasks readable with transparent themes, clarifies when a cancelled desktop operation is still cleaning up, and updates the HuaLongAI artwork.
+- 1.88.11-fork.1 提高透明主题下任务浮窗的可读性，提示桌面端已取消的操作仍在收尾，并更新 HuaLongAI 标识。
+
 - Market 1.88.10-fork.1 keeps the Tasks popover above catalog cards and recognizes an existing GitHub plugin when pnpm rewrites its install source.
 - 1.88.10-fork.1 让任务浮窗显示在插件卡片上方，并识别 pnpm 改写安装来源后的现有 GitHub 插件。
 
