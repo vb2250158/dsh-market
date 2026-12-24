@@ -10,7 +10,7 @@
 import { chromium } from 'playwright'
 import type { Browser, Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { dshAvailable, enableMarketSettings, launchMarketScaffold, openMarketPage, openMarketSettings, waitMarketCatalog } from './scaffold.ts'
+import { dismissStartGate, dshAvailable, enableMarketSettings, launchMarketScaffold, openMarketPage, openMarketSettings, waitMarketCatalog } from './scaffold.ts'
 import type { WebScaffold } from './scaffold.ts'
 
 describe.skipIf(!dshAvailable())('web e2e: search clear controls and sticky header', () => {
@@ -22,6 +22,8 @@ describe.skipIf(!dshAvailable())('web e2e: search clear controls and sticky head
     browser = await chromium.launch()
     page = await browser.newPage({ viewport: { width: 1200, height: 800 } })
     await openMarketPage(page, s)
+    // The source host's preview notice closes an already-open Settings dialog.
+    await dismissStartGate(page, 10_000)
     await openMarketSettings(page)
     await waitMarketCatalog(page)
     // Exercise the Favorites toolbar with an actual saved catalog entry in

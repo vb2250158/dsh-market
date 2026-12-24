@@ -378,7 +378,7 @@ export async function openMarketPage(
 // Dismiss the onboarding dialogs that cover the shell on a fresh host (#1033).
 const START_GATE_BUTTONS = /^(Close|关闭|Continue|继续|Configure later|稍后配置)$/
 
-export async function dismissStartGate(page: Page): Promise<void> {
+export async function dismissStartGate(page: Page, firstGateTimeout = 2000): Promise<void> {
   for (let round = 0; round < 5; round++) {
     const gate = page.getByRole('button', { name: START_GATE_BUTTONS }).first()
     try {
@@ -386,7 +386,7 @@ export async function dismissStartGate(page: Page): Promise<void> {
       // to outlast that hand-off: at 800 ms this gave up before the preview
       // notes appeared and left their mask up. The e2e specs' own inline copy
       // of this loop already used 3000.
-      await gate.waitFor({ timeout: round === 0 ? 2000 : 3000 })
+      await gate.waitFor({ timeout: round === 0 ? firstGateTimeout : 3000 })
       await gate.click()
     } catch { break }
   }
