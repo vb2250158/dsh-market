@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { dismissStartGate, dshAvailable, enableMarketSettings, launchMarketScaffold, openMarketPage, openMarketSettings, waitMarketCatalog, watchConsole } from './scaffold.ts'
+import { dshAvailable, enableMarketSettings, launchMarketScaffold, openMarketPage, openMarketSettings, waitForHostView, waitMarketCatalog, watchConsole } from './scaffold.ts'
 import type { WebScaffold } from './scaffold.ts'
 
 describe.skipIf(!dshAvailable())('host dispatches the market settings card (#516)', () => {
@@ -22,19 +22,19 @@ describe.skipIf(!dshAvailable())('host dispatches the market settings card (#516
     const console = watchConsole(page)
     await enableMarketSettings(scaffold)
     await openMarketPage(page, scaffold)
-    for (let i = 0; i < 6; i++) {
-      const button = page.getByRole('button', { name: /^(Continue|继续|Configure later|稍后配置)$/ }).first()
-      try { await button.waitFor({ timeout: i === 0 ? 30_000 : 1500 }); await button.click() } catch { break }
+    await waitForHostView(page)
+    const openMarketBundle = async () => {
+      await page.getByRole('navigation', { name: /^(Global panels|全局面板)$/ })
+        .getByRole('button', { name: /^(Plugins|插件)$/ }).click()
+      const panel = page.locator('[data-plugin-panel]:visible[aria-busy="false"]')
+      await panel.getByRole('tab', { name: /^(My plugins|我的|Installed|已安装)$/ }).click()
+      await panel.locator('[data-plugin-package="dshmarket"]').getByRole('button').first().click()
     }
     // Newer hosts put Settings in the account menu and the configuration
     // card on the plugin's own page under Plugins.
     const settingsButton = page.getByRole('button', { name: /^(设置|Settings)$/ }).first()
     if (!(await settingsButton.isVisible().catch(() => false))) {
-      // 0.2.1's "Get started" gate sits over the whole app on a fresh profile
-      // and swallows every click behind it.
-      await dismissStartGate(page)
-      await page.getByText(/^(Plugins|插件)$/).first().click()
-      await page.getByText(/dshmarket/i).first().click()
+      await openMarketBundle()
       const entry = page.getByText(/^(View the plugin market version and settings\.|查看插件市场版本与设置。)$/).first()
       await entry.waitFor({ timeout: 20_000 })
       await entry.click()
@@ -91,9 +91,7 @@ describe.skipIf(!dshAvailable())('host dispatches the market settings card (#516
       // while Settings is open (measured: the click resolves to the title and
       // never becomes stable).
       await page.getByRole('button', { name: /^(Close|关闭)$/ }).first().click()
-      await page.waitForTimeout(500)
-      await page.getByText(/^(Plugins|插件)$/).first().click()
-      await page.getByText(/dshmarket/i).first().click()
+      await openMarketBundle()
       const entry = page.getByText(/^(View the plugin market version and settings\.|查看插件市场版本与设置。)$/).first()
       await entry.waitFor({ timeout: 20_000 })
       await entry.click()

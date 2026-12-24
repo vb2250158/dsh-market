@@ -17,6 +17,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { dump, load } from 'js-yaml'
 import type { Page } from 'playwright'
 import { startBrowseCatalogServer } from './browse-catalog.ts'
 import type { BrowseCatalogServer } from './browse-catalog.ts'
@@ -377,24 +378,16 @@ export async function openMarketPage(
   }
 }
 
-// Dismiss the onboarding dialogs that cover the shell on a fresh host (#1033).
-const START_GATE_BUTTONS = /^(Close|关闭|Continue|继续|Configure later|稍后配置)$/
-
-export async function dismissStartGate(page: Page, firstGateTimeout = 2000): Promise<void> {
-  for (let round = 0; round < 5; round++) {
-    const gate = page.getByRole('button', { name: START_GATE_BUTTONS }).first()
-    try {
-      // One gate mounts after the one before it is dismissed, so the tail has
-      // to outlast that hand-off: at 800 ms this gave up before the preview
-      // notes appeared and left their mask up. The e2e specs' own inline copy
-      // of this loop already used 3000.
-      await gate.waitFor({ timeout: round === 0 ? firstGateTimeout : 3000 })
-      await gate.click()
-    } catch { break }
-  }
-}
-
 const MARKET_LABEL = /^(插件市场|Plugin Market)$/
+
+/** Wait for the Host to render the selected Session or its Plugins view. */
+export async function waitForHostView(page: Page): Promise<void> {
+  // The Host activates the onboarding steps as the session list loads, which
+  // can close Settings even when the welcome notice was already acknowledged.
+  const session = page.locator('[data-sidebar-list-area] [data-row-key^="session:"][aria-selected="true"]')
+  const plugins = page.locator('[data-plugin-panel]:visible[aria-busy="false"]')
+  await session.or(plugins).first().waitFor({ state: 'attached', timeout: 30_000 })
+}
 
 export async function enableMarketSettings(scaffold: Pick<WebScaffold, 'api' | 'baseUrl'>): Promise<void> {
   const response = await scaffold.api('/dsh-market/entry-visibility', {
@@ -409,11 +402,11 @@ export async function enableMarketSettings(scaffold: Pick<WebScaffold, 'api' | '
 
 /** Open the optional Settings section only when the test needs that surface. */
 export async function openMarketSettings(page: Page): Promise<void> {
-  await dismissStartGate(page)
   await openSettingsSection(page)
 }
 
 async function openSettingsSection(page: Page): Promise<void> {
+  await waitForHostView(page)
   const settings = page.getByRole('button', { name: /^(设置|Settings)$/ }).first()
   // A Chinese UI renders this entry as 账号菜单, not 账户菜单: counting
   // role=button on 0.2.1-rc.2 gave 1 and 0 respectively (#1033).
@@ -442,29 +435,15 @@ async function openSettingsSection(page: Page): Promise<void> {
     .then(() => true).catch(() => false)
   const scope = dialogVisible ? dialog : page
   await scope.getByRole('button', { name: MARKET_LABEL }).click()
-  // That click is the first one a leftover gate swallows: the entry never
-  // opens, and the failure lands later as an empty-catalog wait that reads
-  // like the market is broken. Fail at the door instead (#1033). Scoped to the
-  // container the click used — an earlier market instance can still sit in the
-  // page underneath, and a page-wide locator would be satisfied by it without
-  // anything having opened.
   // Presence only: the error boundary renders this attribute too, so a mounted
   // root says the market opened, not that its catalog loaded.
-  const mounted = await scope.locator('[data-dsh-market-root]').first()
+  await scope.locator('[data-dsh-market-root]').first()
     .waitFor({ state: 'visible', timeout: 15_000 })
-    .then(() => true).catch(() => false)
-  if (!mounted) {
-    const gateUp = await page.getByRole('button', { name: START_GATE_BUTTONS })
-      .first().isVisible().catch(() => false)
-    throw new Error(gateUp
-      ? 'market root never mounted: a start gate is still up, so the click was swallowed (#1033)'
-      : 'market root never mounted: the Plugin Market entry did not open the market')
-  }
 }
 
 /** Use a visible market entry without changing the user's entry preferences (#1294). */
 export async function openMarketUi(page: Page): Promise<void> {
-  await dismissStartGate(page)
+  await waitForHostView(page)
   const panels = page.getByRole('navigation', { name: /^(Global panels|全局面板)$/ })
   const sidebarMarket = panels.getByRole('button', { name: MARKET_LABEL })
   const plugins = panels.getByRole('button', { name: /^(Plugins|插件)$/ })
@@ -740,6 +719,13 @@ export async function launchMarketScaffold(options: ScaffoldOptions = {}): Promi
 
   const port = await freePort()
   const baseUrl = `http://127.0.0.1:${String(port)}`
+  // Start from a configured shell using the same profile settings as the
+  // Host's welcome notice and optional credential prompt.
+  const profilePatch = join(home, 'profiles', 'web', 'cordis.patch.yml')
+  const onboardingEntries = [
+    { id: 'ui-settings-general', config: { welcomeNoticeVersion: '2026-09-28.1' } },
+    { id: 'ui-settings-models', config: { credentialOnboarding: false } },
+  ]
 
   /** Spawn dsh and wait until the market answers, or explain why it never did.
    * `--no-open` (dsh >= 0.1.0-rc.8) is required here: without it, boot tries
@@ -748,6 +734,11 @@ export async function launchMarketScaffold(options: ScaffoldOptions = {}): Promi
    * answering — surfacing as a "dsh boot timeout" with nothing actually
    * wrong in this repo. */
   const boot = async (): Promise<{ child: ChildProcess; processLaunchUrl: string }> => {
+    const entries: unknown = load(readFileSync(profilePatch, 'utf8'))
+    if (!Array.isArray(entries)) throw new Error('expected an array in the test profile patch')
+    // A restart spec can replace the patch to inject its own fixture services.
+    const missingEntries = onboardingEntries.filter(entry => !entries.some(existing => JSON.stringify(existing) === JSON.stringify(entry)))
+    if (missingEntries.length > 0) writeFileSync(profilePatch, dump([...entries, ...missingEntries]))
     const process_ = spawn(`${command} --profile web --port ${String(port)} --no-open`, {
       shell: true,
       cwd: DSH_CWD,

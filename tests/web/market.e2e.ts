@@ -8,8 +8,8 @@
  * loopback browse catalog (see browse-catalog.ts). The live curated list is
  * no longer bundled (#185), and refetching it from CI is what made Discover
  * sit on loading/loadFail with neither search nor cards. Installs stay in
- * the flow and compat lanes. A fresh DSH_HOME boots with the testing notice
- * and the English locale — selectors tolerate both languages.
+ * the flow and compat lanes. The scaffold starts with onboarding configured;
+ * selectors tolerate the English and Chinese UI.
  */
 
 import { chromium } from 'playwright'
@@ -123,14 +123,14 @@ describe.skipIf(!HAS_DSH)('web e2e: plugin market', () => {
 
     const beforeSearch = await gridNames()
     await search.fill('memory')
-    await page.waitForTimeout(400)
+    await expect.poll(gridNames, { timeout: 10_000 }).not.toEqual(beforeSearch)
     const searched = await gridNames()
     // Pagination caps the grid at a page, so a broad query can still fill all
     // 24 slots — assert the CONTENT changed instead of the count shrinking.
     expect(searched.length).toBeGreaterThanOrEqual(1)
     expect(searched).not.toEqual(beforeSearch)
     await search.fill('')
-    await page.waitForTimeout(200)
+    await expect.poll(gridNames, { timeout: 10_000 }).toEqual(beforeSearch)
 
     // Category chips are data-driven, and so was the assertion that used to
     // live here: it compared the visible grid before and after, which holds
@@ -163,16 +163,16 @@ describe.skipIf(!HAS_DSH)('web e2e: plugin market', () => {
     expect(allPages).toBeGreaterThan(1)
     const chips = page.locator('[class*="catsWrap"] [data-chip="1"]')
     await chips.nth(1).click()
-    await page.waitForTimeout(400)
+    await expect.poll(pages, {
+      message: 'a category must hold fewer pages than the whole catalog', timeout: 10_000,
+    }).toBeLessThan(allPages)
     const categorized = await gridNames()
     expect(categorized.length).toBeGreaterThanOrEqual(1)
-    expect(await pages(), 'a category must hold fewer pages than the whole catalog').toBeLessThan(allPages)
     await chips.nth(0).click() // back to All
-    await page.waitForTimeout(400)
     await waitHostFilterQuiet(page)
     // ...and clearing the filter restores the full catalog, so a chip that
     // silently stuck would not read as a pass.
-    expect(await pages()).toBe(allPages)
+    await expect.poll(pages, { timeout: 10_000 }).toBe(allPages)
   })
 
   it('treats adjacent Han and Latin search terms like their spaced forms', async () => {
@@ -180,20 +180,26 @@ describe.skipIf(!HAS_DSH)('web e2e: plugin market', () => {
     await waitHostFilterQuiet(page)
     const search = page.getByPlaceholder(/搜索插件|Search plugins/)
     const gridNames = () => page.locator('[class*="masonryCol"] [class*="nmButton"]').allTextContents()
+    const unfiltered = await gridNames()
+    const searchNames = async (query: string): Promise<string[]> => {
+      await search.fill('')
+      await expect.poll(gridNames, { timeout: 10_000 }).toEqual(unfiltered)
+      await search.fill(query)
+      await expect.poll(async () => {
+        const names = await gridNames()
+        return names.length > 0 && names.join('\0') !== unfiltered.join('\0')
+      }, { message: query, timeout: 10_000 }).toBe(true)
+      return await gridNames()
+    }
 
     for (const [compact, spaced] of [['MCP管理', 'MCP 管理'], ['管理MCP', '管理 MCP']]) {
-      await search.fill(compact)
-      await page.waitForTimeout(400)
-      const compactNames = await gridNames()
+      const compactNames = await searchNames(compact)
       expect(compactNames.length, `${compact} should recover mixed-script matches`).toBeGreaterThan(0)
-
-      await search.fill(spaced)
-      await page.waitForTimeout(400)
-      expect(await gridNames(), `${compact} and ${spaced} should rank identically`).toEqual(compactNames)
+      expect(await searchNames(spaced), `${compact} and ${spaced} should rank identically`).toEqual(compactNames)
     }
 
     await search.fill('')
-    await page.waitForTimeout(200)
+    await expect.poll(gridNames, { timeout: 10_000 }).toEqual(unfiltered)
   })
 
   it('never lists the market itself in the Installed tab — it manages itself from its own settings card', async () => {

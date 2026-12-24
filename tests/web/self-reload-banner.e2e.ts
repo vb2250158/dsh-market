@@ -27,8 +27,8 @@ describe.skipIf(!dshAvailable() || !hostCanSwap()).sequential('web e2e: activati
     mkdirSync(SHOTS, { recursive: true })
     scaffold = await launchMarketScaffold()
     browser = await chromium.launch()
-    // A first visit makes the host recompose the profile (start gates, the
-    // market's own default settings), and a recompose replaces a market whose
+    // A first visit can make the host recompose the profile for the market's
+    // default settings, and a recompose replaces a market whose
     // files changed. Let that settle BEFORE the update lands, so the update
     // is the only thing that differs afterwards.
     await (await openMarket('en-US')).context().close()
@@ -46,15 +46,7 @@ describe.skipIf(!dshAvailable() || !hostCanSwap()).sequential('web e2e: activati
   }
 
   async function enterMarket(page: Page): Promise<void> {
-    for (let i = 0; i < 6; i++) {
-      const gate = page.getByRole('button', { name: /^(Close|关闭|Continue|继续|Configure later|稍后配置)$/ }).first()
-      try { await gate.waitFor({ timeout: i === 0 ? 30_000 : 3000 }); await gate.click() } catch { break }
-    }
-    // Since 1.79 the market has its own row in the sidebar by default; older
-    // defaults reach it through Settings, which openMarketUi still knows.
-    const row = page.getByText(/^(插件市场|Plugin Market)$/).first()
-    if (await row.waitFor({ timeout: 15_000 }).then(() => true, () => false)) await row.click()
-    else await openMarketUi(page)
+    await openMarketUi(page)
     await waitMarketCatalog(page, { cards: false })
   }
 

@@ -10,7 +10,7 @@
 import { chromium } from 'playwright'
 import type { Browser, Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { dismissStartGate, dshAvailable, enableMarketSettings, launchMarketScaffold, openMarketPage, openMarketSettings, waitMarketCatalog } from './scaffold.ts'
+import { dshAvailable, enableMarketSettings, launchMarketScaffold, openMarketPage, openMarketSettings, waitMarketCatalog } from './scaffold.ts'
 import type { WebScaffold } from './scaffold.ts'
 
 describe.skipIf(!dshAvailable())('web e2e: search clear controls and sticky header', () => {
@@ -22,8 +22,6 @@ describe.skipIf(!dshAvailable())('web e2e: search clear controls and sticky head
     browser = await chromium.launch()
     page = await browser.newPage({ viewport: { width: 1200, height: 800 } })
     await openMarketPage(page, s)
-    // The source host's preview notice closes an already-open Settings dialog.
-    await dismissStartGate(page, 10_000)
     await openMarketSettings(page)
     await waitMarketCatalog(page)
     // Exercise the Favorites toolbar with an actual saved catalog entry in
@@ -39,16 +37,30 @@ describe.skipIf(!dshAvailable())('web e2e: search clear controls and sticky head
     // Whitespace keeps the catalog scrollable while exposing the clear
     // control; a raw nonempty query must remain clearable even if trimmed.
     await search.fill(' ')
-    const scroller = page.locator('[class*="_body"]').first()
+    const scroller = page.locator('[data-dsh-market-root]:visible [class$="_body"]').filter({ has: search })
+    await scroller.evaluate(el => { el.scrollTop = 0 })
+    const stuckAt = await scroller.evaluate(el => {
+      const head = el.querySelector('[class*="_stickyHead"]')
+      if (head === null) throw new Error('missing sticky search header')
+      const style = head.ownerDocument.defaultView!.getComputedStyle(head)
+      const inset = Number.parseFloat(style.top)
+      if (style.position !== 'sticky' || !Number.isFinite(inset)) throw new Error('missing sticky positioning')
+      const start = Math.ceil(head.getBoundingClientRect().top - el.getBoundingClientRect().top - inset)
+      return Math.max(0, start) + 4
+    })
     const ys: number[] = []
-    for (const dy of [0, 20, 40, 80, 200, 600]) {
+    const offsets: number[] = []
+    for (const dy of [0, 20, 40, Math.max(80, stuckAt), Math.max(200, stuckAt + 80), Math.max(600, stuckAt + 120)]) {
       // Body-context DOM types (document, HTMLElement) aren't in this
       // config's lib — the callback runs in the browser regardless, so
       // reach `document` through globalThis instead of the bare global.
-      await scroller.evaluate((el: any, y: number) => { el.scrollTop = y }, dy)
+      offsets.push(await scroller.evaluate((el, y) => {
+        el.scrollTop = y
+        return el.scrollTop
+      }, dy))
       await page.waitForTimeout(80)
       const box = await search.boundingBox()
-      if (box === null) continue
+      if (box === null) throw new Error(`search box disappeared at scrollTop=${dy}`)
       ys.push(box.y)
       const topTag = await page.evaluate(({ x, y }: { x: number, y: number }) => {
         const doc = (globalThis as any).document
@@ -63,7 +75,8 @@ describe.skipIf(!dshAvailable())('web e2e: search clear controls and sticky head
     }
     // Once the head has stuck, further scrolling must not move it — a
     // drifting y is the search row sliding away under .head again.
-    const stuckYs = ys.slice(2)
+    expect(new Set(offsets.slice(3)).size).toBeGreaterThan(1)
+    const stuckYs = ys.slice(3)
     expect(Math.max(...stuckYs) - Math.min(...stuckYs), 'search box should be parked once stuck').toBeLessThan(2)
     await clear.click()
     expect(await search.inputValue()).toBe('')
@@ -73,6 +86,7 @@ describe.skipIf(!dshAvailable())('web e2e: search clear controls and sticky head
   it.each(['Enter', 'Space'])('clears with native %s activation and returns typing focus', async key => {
     const search = page.locator('[class*="tabSearchRow"] input').first()
     const clear = page.getByRole('button', { name: /^(清除搜索|Clear search)$/ })
+    await search.fill('')
     expect(await clear.count()).toBe(0)
     expect(await search.getAttribute('spellcheck')).toBe('false')
 

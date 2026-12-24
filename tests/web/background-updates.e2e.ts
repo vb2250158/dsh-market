@@ -11,7 +11,7 @@ import { chromium } from 'playwright'
 import type { Browser, Page, Response as BrowserResponse } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { UpdateNotificationSnapshot } from '../../src/update-notifications.ts'
-import { dismissStartGate, dshAvailable, launchMarketScaffold, openMarketPage, openMarketUi } from './scaffold.ts'
+import { dshAvailable, launchMarketScaffold, openMarketPage, openMarketUi, waitForHostView } from './scaffold.ts'
 import type { WebScaffold } from './scaffold.ts'
 
 const HAS_DSH = dshAvailable()
@@ -99,7 +99,7 @@ describe.skipIf(!HAS_DSH).sequential('web e2e: background update notifications',
       // CI continues to use the browser installed by Playwright itself.
       executablePath: process.env.DSHM_E2E_BROWSER_EXECUTABLE || undefined,
     })
-    page = await browser.newPage({ viewport: { width: 1500, height: 950 } })
+    page = await browser.newPage({ viewport: { width: 1500, height: 950 }, locale: 'en-US' })
     page.on('console', message => {
       if (/Plugin update indicator/i.test(message.text())) indicatorWarnings.push(message.text())
     })
@@ -112,7 +112,7 @@ describe.skipIf(!HAS_DSH).sequential('web e2e: background update notifications',
     // Despite its historical name, this only authenticates and loads the
     // clean app root. Do not call openMarketUi or click Plugins yet.
     await openMarketPage(page, scaffold)
-    await dismissStartGate(page)
+    await waitForHostView(page)
     // A broken or still-loading old shell must not be mistaken for a host
     // that simply has no Plugins sidebar surface.
     await plugins().or(page.getByRole('button', { name: /^(Settings|设置)$/ }).first())
@@ -163,7 +163,6 @@ describe.skipIf(!HAS_DSH).sequential('web e2e: background update notifications',
     expect(enabled.checkedAt).toBeNull()
     expect(enabled.nextCheckAt).not.toBeNull()
     await openMarketPage(page, scaffold)
-    await dismissStartGate(page)
   })
 
   it('checks after opt-in startup without a market visit or a manual request, and does not install', async () => {
@@ -268,7 +267,6 @@ describe.skipIf(!HAS_DSH).sequential('web e2e: background update notifications',
     expect((await response.json() as UpdateNotificationSnapshot).updates[FIXTURE]?.latest).toBe('2.0.0')
     const reloadedSnapshot = waitForSnapshotRead()
     await page.reload({ waitUntil: 'load' })
-    await dismissStartGate(page)
     await plugins().waitFor({ state: 'visible' })
     await expectSeenSnapshotQuiet(await reloadedSnapshot)
     expect((await snapshot()).updates[FIXTURE]?.updateAvailable).toBe(true)
@@ -308,16 +306,16 @@ describe.skipIf(!HAS_DSH).sequential('web e2e: background update notifications',
     ])
     for (const intervalHours of [6, 12, 72, 168]) {
       await interval.selectOption(String(intervalHours))
-      await expect.poll(async () => (await snapshot()).intervalHours).toBe(intervalHours)
+      await expect.poll(async () => (await snapshot()).intervalHours, { timeout: 10_000 }).toBe(intervalHours)
       expect((await snapshot()).enabled).toBe(true)
     }
     // Selecting a cadence while paused must not opt the user in.
     expect((await post(ENDPOINT, { enabled: false })).status).toBe(200)
     await interval.selectOption('12')
-    await expect.poll(async () => (await snapshot()).intervalHours).toBe(12)
+    await expect.poll(async () => (await snapshot()).intervalHours, { timeout: 10_000 }).toBe(12)
     expect((await snapshot()).enabled).toBe(false)
     await interval.selectOption('168')
-    await expect.poll(async () => (await snapshot()).intervalHours).toBe(168)
+    await expect.poll(async () => (await snapshot()).intervalHours, { timeout: 10_000 }).toBe(168)
     expect((await snapshot()).enabled).toBe(false)
   })
 
@@ -335,7 +333,7 @@ describe.skipIf(!HAS_DSH).sequential('web e2e: background update notifications',
   it('persists the disabled preference over a real host restart', async () => {
     await scaffold.restart()
     await openMarketPage(page, scaffold)
-    await dismissStartGate(page)
+    await waitForHostView(page)
     const disabled = await snapshot()
     expect(disabled.enabled).toBe(false)
     expect(disabled.intervalHours).toBe(168)

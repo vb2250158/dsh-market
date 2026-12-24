@@ -14,10 +14,6 @@ describe.skipIf(!dshAvailable())('web e2e: category chip order stays put', () =>
     browser = await chromium.launch()
     page = await browser.newPage({ viewport: { width: 1200, height: 800 } })
     await openMarketPage(page, s)
-    for (let i = 0; i < 6; i++) {
-      const b = page.getByRole('button', { name: /^(Continue|继续|Configure later|稍后配置)$/ }).first()
-      try { await b.waitFor({ timeout: i === 0 ? 30_000 : 3000 }); await b.click() } catch { break }
-    }
   }, 300_000)
   afterAll(async () => { await browser?.close(); await s?.close() })
 
