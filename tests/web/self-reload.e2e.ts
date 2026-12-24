@@ -252,7 +252,7 @@ describe.skipIf(!HOST_CAN_SWAP).sequential('web e2e: the market reloads its own 
     // disappears from the page.
     const pageLoads = async (): Promise<boolean> => (await (await scaffold.api('/')).text()).includes(CLIENT_ONLY)
     const installed = await post('/dsh-market/install', { url: `https://github.com/dshm-e2e/${CLIENT_ONLY}` })
-    expect(installed.status).toBe(200)
+    expect(installed.status, await installed.text()).toBe(200)
     await vi.waitFor(async () => { expect(await pageLoads()).toBe(true) }, { timeout: 30_000, interval: 500 })
     const bootAtStart = (await status()).boot
 

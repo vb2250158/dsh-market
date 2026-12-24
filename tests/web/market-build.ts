@@ -76,7 +76,7 @@ export function baseVersion(scaffold: WebScaffold): string {
  */
 export async function landBuild(scaffold: WebScaffold, n: number, options: BuildOptions = {}): Promise<string> {
   const base = baseVersion(scaffold)
-  const [major, minor, patch] = base.split('.').map(Number)
+  const [major, minor, patch] = base.split(/[-+]/, 1)[0]!.split('.').map(Number)
   const version = `${String(major)}.${String(minor)}.${String(patch! + n)}`
   const work = join(scaffold.home, `build-${String(n)}`)
   mkdirSync(work)
