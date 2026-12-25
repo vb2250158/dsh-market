@@ -27,16 +27,11 @@ describe.skipIf(!dshAvailable()).sequential('web e2e: the market header in a nar
     s = await launchMarketScaffold()
     await enableMarketSettings(s)
     browser = await chromium.launch()
-    // Navigate wide first: at 640px the old hosts collapse the settings entry
-    // into a rail, so the entry the market is opened from is not reachable
-    // (measured on 0.1.0-rc.8). The panel is then narrowed to the width the
-    // layout has to survive.
-    page = await browser.newPage({ viewport: { width: 1200, height: 800 } })
+    // Start in the narrow layout so Settings is opened through the drawer.
+    page = await browser.newPage({ viewport: { width: 640, height: 800 } })
     await openMarketPage(page, s)
     await openMarketSettings(page)
     await waitMarketCatalog(page)
-    await page.setViewportSize({ width: 640, height: 800 })
-    await page.locator('[data-dsh-market-root]:visible').waitFor()
   }, 300_000)
   afterAll(async () => { await browser?.close(); await s?.close() })
 

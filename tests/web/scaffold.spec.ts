@@ -39,6 +39,7 @@ function fakePage(
     page: {
       context: () => ({ addCookies }),
       goto,
+      on: vi.fn(),
     } as unknown as Page,
     addCookies,
     goto,

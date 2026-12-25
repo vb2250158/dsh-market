@@ -29,30 +29,24 @@ describe.skipIf(!dshAvailable())('web e2e: card header', () => {
   it('shows author-and-avatar as one byline under the plugin name', async () => {
     await openMarketUi(page)
     await waitMarketCatalog(page)
-    // Walk the grid until a compound identity appears. The title attribute
-    // keeps the raw catalog name, so this compares what the card SHOWS
-    // against what it is — no dependence on driving the search box.
+    // Walk the grid to the seeded compound identity. Its title attribute
+    // keeps the raw catalog name while the button shows the cleaned title.
+    const fixture = 'OpenViking#examples/dsh-memory-plugin'
+    const name = page.locator(`[class*="masonryCol"] [class*="nmButton"][title="${fixture}"]`)
     let found: { shown: string; identity: string } | null = null
     for (let page_ = 1; page_ <= 12 && found === null; page_++) {
-      // Locators rather than page.evaluate: the callback of evaluate runs
-      // in the browser but is type-checked against the Node lib, where
-      // `document` does not exist.
-      const names = page.locator('[class*="masonryCol"] [class*="nmButton"]')
-      for (let i = 0; i < await names.count(); i++) {
-        const identity = (await names.nth(i).getAttribute('title')) ?? ''
-        if (identity.includes('#')) {
-          found = { shown: (await names.nth(i).innerText()).trim(), identity }
-          break
-        }
+      if (await name.isVisible()) {
+        const byline = name.locator('..').locator('xpath=following-sibling::*[1]').and(page.locator('[class$="_byline"]'))
+        expect(await byline.getByText('OpenViking', { exact: true }).isVisible()).toBe(true)
+        expect(await byline.locator('[class$="_av"]').isVisible()).toBe(true)
+        found = { shown: (await name.innerText()).trim(), identity: (await name.getAttribute('title')) ?? '' }
+        break
       }
-      if (found === null) {
-        const next = page.getByRole('button', { name: /^(下一页|Next|›|»)$/ }).first()
-        if (await next.count() === 0) break
-        await next.click().catch(() => {})
-        await page.waitForTimeout(700)
-      }
+      const next = page.getByRole('button', { name: /^(下一页|Next|›|»)$/ }).first()
+      if (await next.count() === 0) break
+      await next.click().catch(() => {})
+      await page.waitForTimeout(700)
     }
-    await page.screenshot({ path: '/tmp/cards.png' })
     console.log('FOUND=' + JSON.stringify(found))
     expect(found, 'no compound entry was on screen, so nothing was verified').not.toBeNull()
     expect(found!.identity).toContain('#')

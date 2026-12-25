@@ -368,6 +368,7 @@ export async function openMarketPage(
       exactSecrets.push(exchange.cookie.value)
       await page.context().addCookies([exchange.cookie])
     }
+    observeHostView(page, scaffold.baseUrl)
     await page.goto(scaffold.baseUrl, { waitUntil: 'load' })
   } catch (error) {
     const launch = trustedProcessLaunchUrl(scaffold.baseUrl, scaffold.processLaunchUrl)
@@ -379,14 +380,47 @@ export async function openMarketPage(
 }
 
 const MARKET_LABEL = /^(插件市场|Plugin Market)$/
+const initialSessionLists = new WeakMap<Page, Promise<void> | null>()
 
-/** Wait for the Host to render the selected Session or its Plugins view. */
+function observeHostView(page: Page, baseUrl: string): void {
+  if (initialSessionLists.has(page)) return
+  initialSessionLists.set(page, null)
+  const root = new URL('/', baseUrl).href
+  const sessionList = new URL('/api/session/list', root).href
+  page.on('request', navigation => {
+    // A full document load, including reload, gets its own result. A same-
+    // document URL update leaves the existing result in place.
+    if (navigation.url() !== root || !navigation.isNavigationRequest() || navigation.frame() !== page.mainFrame()) return
+    const initialList = page.waitForResponse(async response => {
+      if (response.url() !== sessionList || !response.ok() || response.request().method() !== 'POST') return false
+      const request = response.request().postDataJSON() as { payload?: { args?: { _request?: Record<string, unknown> } } } | null
+      const query = request?.payload?.args?._request
+      if (query === undefined || 'sessionIds' in query || 'cwd' in query || 'cursor' in query) return false
+      const reply = await response.json().catch(() => undefined) as { result?: { ok?: boolean; value?: { items?: unknown } } } | undefined
+      return reply?.result?.ok === true && Array.isArray(reply.result.value?.items)
+    }, { timeout: 30_000 }).then(() => undefined, cause => {
+      throw new Error('the browser did not load the Host Session list successfully', { cause })
+    })
+    // Navigation can start before any caller waits on the list. Keep that
+    // promise for later callers and handle rejection if the page closes early.
+    void initialList.catch(() => undefined)
+    initialSessionLists.set(page, initialList)
+  })
+}
+
+/** Wait for the browser's initial Session list to finish loading. */
 export async function waitForHostView(page: Page): Promise<void> {
-  // The Host activates the onboarding steps as the session list loads, which
-  // can close Settings even when the welcome notice was already acknowledged.
-  const session = page.locator('[data-sidebar-list-area] [data-row-key^="session:"][aria-selected="true"]')
-  const plugins = page.locator('[data-plugin-panel]:visible[aria-busy="false"]')
-  await session.or(plugins).first().waitFor({ state: 'attached', timeout: 30_000 })
+  // This pull activates onboarding even with an empty list at any width.
+  const initialList = initialSessionLists.get(page)
+  if (initialList == null) throw new Error('the browser has not opened the Host view')
+  await initialList
+}
+
+async function revealHostSidebar(page: Page): Promise<void> {
+  const collapsed = page.locator('[data-sidebar-drawer][data-sidebar-collapsed]')
+  if (await collapsed.count() === 0) return
+  await page.locator('[data-shell-leading]').getByRole('button', { name: /^(打开侧边栏|Open sidebar)$/ }).click()
+  await collapsed.waitFor({ state: 'detached' })
 }
 
 export async function enableMarketSettings(scaffold: Pick<WebScaffold, 'api' | 'baseUrl'>): Promise<void> {
@@ -407,6 +441,7 @@ export async function openMarketSettings(page: Page): Promise<void> {
 
 async function openSettingsSection(page: Page): Promise<void> {
   await waitForHostView(page)
+  await revealHostSidebar(page)
   const settings = page.getByRole('button', { name: /^(设置|Settings)$/ }).first()
   // A Chinese UI renders this entry as 账号菜单, not 账户菜单: counting
   // role=button on 0.2.1-rc.2 gave 1 and 0 respectively (#1033).
@@ -430,7 +465,7 @@ async function openSettingsSection(page: Page): Promise<void> {
   // market instance can still be in the page underneath, and its controls sit
   // behind the dialog's mask, where a click never lands. Wait for the dialog
   // itself — counting it the instant after the click often saw zero nodes.
-  const dialog = page.getByRole('dialog').first()
+  const dialog = page.getByRole('dialog').and(page.locator('[data-shortcut-modal="settings"]'))
   const dialogVisible = await dialog.waitFor({ state: 'visible', timeout: 15_000 })
     .then(() => true).catch(() => false)
   const scope = dialogVisible ? dialog : page
@@ -444,6 +479,7 @@ async function openSettingsSection(page: Page): Promise<void> {
 /** Use a visible market entry without changing the user's entry preferences (#1294). */
 export async function openMarketUi(page: Page): Promise<void> {
   await waitForHostView(page)
+  await revealHostSidebar(page)
   const panels = page.getByRole('navigation', { name: /^(Global panels|全局面板)$/ })
   const sidebarMarket = panels.getByRole('button', { name: MARKET_LABEL })
   const plugins = panels.getByRole('button', { name: /^(Plugins|插件)$/ })
@@ -719,10 +755,11 @@ export async function launchMarketScaffold(options: ScaffoldOptions = {}): Promi
 
   const port = await freePort()
   const baseUrl = `http://127.0.0.1:${String(port)}`
-  // Start from a configured shell using the same profile settings as the
-  // Host's welcome notice and optional credential prompt.
+  // Keep first-use Workspace files inside the fixture and start from a
+  // configured shell, with the welcome notice and credential prompt settled.
   const profilePatch = join(home, 'profiles', 'web', 'cordis.patch.yml')
-  const onboardingEntries = [
+  const shellEntries = [
+    { id: 'workspace-controller', config: { documentsDirectory: join(home, 'documents') } },
     { id: 'ui-settings-general', config: { welcomeNoticeVersion: '2026-09-28.1' } },
     { id: 'ui-settings-models', config: { credentialOnboarding: false } },
   ]
@@ -737,7 +774,7 @@ export async function launchMarketScaffold(options: ScaffoldOptions = {}): Promi
     const entries: unknown = load(readFileSync(profilePatch, 'utf8'))
     if (!Array.isArray(entries)) throw new Error('expected an array in the test profile patch')
     // A restart spec can replace the patch to inject its own fixture services.
-    const missingEntries = onboardingEntries.filter(entry => !entries.some(existing => JSON.stringify(existing) === JSON.stringify(entry)))
+    const missingEntries = shellEntries.filter(entry => !entries.some(existing => JSON.stringify(existing) === JSON.stringify(entry)))
     if (missingEntries.length > 0) writeFileSync(profilePatch, dump([...entries, ...missingEntries]))
     const process_ = spawn(`${command} --profile web --port ${String(port)} --no-open`, {
       shell: true,
