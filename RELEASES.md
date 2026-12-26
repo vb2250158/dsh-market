@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Market 1.89.0-beta.1-fork.2 lets other plugins open a catalog entry in Market and uses the same navigation for `/find-plugin` cards.
+- 1.89.0-beta.1-fork.2 允许其他插件打开市场的目录条目，`/find-plugin` 卡片也使用同一个跳转入口。
+
 - Market 1.88.11-fork.1 keeps Tasks readable with transparent themes, clarifies when a cancelled desktop operation is still cleaning up, and updates the HuaLongAI artwork.
 - 1.88.11-fork.1 提高透明主题下任务浮窗的可读性，提示桌面端已取消的操作仍在收尾，并更新 HuaLongAI 标识。
 
