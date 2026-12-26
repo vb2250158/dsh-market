@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Market 1.89.1-fork.1 supports DSH 0.4.0-rc.1, checks for other missing plugins before updating, and suggests checking DNS when multiple catalog hosts fail to resolve.
+- 1.89.1-fork.1 支持 DSH 0.4.0-rc.1，更新前会检查其他插件是否缺失。多个目录地址无法解析时，会提示检查 DNS。
+
 - Market 1.89.0-fork.1 restores preset saving, reads npm catalogs from registries with a path prefix, and synchronizes installed group membership and uninstall logs after live reload.
 - 1.89.0-fork.1 恢复保存预设的入口，支持从带路径前缀的 npm 镜像读取目录，并在热重载后同步分组成员和卸载日志。
 

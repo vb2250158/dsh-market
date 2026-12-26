@@ -1,4 +1,4 @@
-This maintenance fork targets the Windows source-Web host DSH `0.4.0-alpha.2` with the upstream market and online catalog. See [FORK.md](FORK.md) for the pinned source and verification target.
+This maintenance fork targets the Windows source-Web host DSH `0.4.0-rc.1` with the upstream market and online catalog. See [FORK.md](FORK.md) for the pinned source and verification target.
 
 Market 1.89.0-fork.1 restores preset saving, reads catalog archives from registries with a path prefix, and keeps installed groups and uninstall logs current after a live reload.
 

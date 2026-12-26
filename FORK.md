@@ -1,12 +1,14 @@
 # Maintenance fork
 
-The fork follows [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market) at `a9d72a6e` (`1.89.0`) and uses its online catalog.
+The fork follows [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market) at `95e8ce9e` (`1.89.1`) and uses its online catalog.
 
-The verification target is Windows source Web with DSH `0.4.0-alpha.2`. The Web test runs the packed plugin in an isolated profile using the source CLI. The package peer range also accepts the previously declared versions.
+The verification target is Windows source Web with DSH `0.4.0-rc.1`. The Web test runs the packed plugin in an isolated profile using the source CLI. The package peer range retains DSH `0.4.0-alpha.2` and the other previously declared versions.
 
 Git and npm packages include both Host `lib/` and browser `client/client.js`. `prepare` uses these shipped artifacts when all declared Host and Client exports exist; a source checkout missing an exported artifact runs the existing build. `prepack` uses the same artifact check before package preflight. Developers rebuild changed source explicitly with `npm run build`. The upstream catalog remains authoritative. `DSHM_REGISTRY_URL` can select a dedicated test catalog for isolated acceptance; it replaces the upstream catalog and is not set by this fork.
 
 ## Unreleased
+
+- Market 1.89.1-fork.1 targets DSH 0.4.0-rc.1 on Windows source Web. Updates report other missing plugins before changing the profile. If several catalog hosts fail to resolve, the catalog suggests checking DNS.
 
 - Market 1.89.0-fork.1 saves presets from the presets panel, loads npm catalog archives from registries mounted under a path, and synchronizes installed groups and uninstall logs across a live reload. The fork uses the built-in sponsor list by default.
 

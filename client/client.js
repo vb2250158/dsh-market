@@ -17243,6 +17243,15 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 						}));
 						return;
 					}
+					if (body.failureCode === "MISSING_OTHER_BUNDLE" && typeof body.error === "string") {
+						const reason = body.error;
+						setRecords((list) => patch(list, updateRecordId, {
+							state: "failed",
+							reason
+						}));
+						setInstallError(reason);
+						return;
+					}
 					if (status === 409 && body.staleTarget === true) {
 						setRecords((list) => patch(list, updateRecordId, {
 							state: "failed",
@@ -22589,7 +22598,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 			});
 		}
 		// src/client/client-version.ts
-		const CLIENT_VERSION = "1.89.0-fork.1";
+		const CLIENT_VERSION = "1.89.1-fork.1";
 		/** Numeric x.y.z comparison; prerelease tags are ignored. null if either is not a version. */
 		function compareMarketVersions(a, b) {
 			const parse = (v) => {
@@ -23401,7 +23410,7 @@ window.__ModuleLoader__.load({ id: "dshmarket", factory: (require) => {
 							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
 								className: Market_module_css_default.grow,
 								children: [
-									t("staleBanner").replace("{0}", "1.89.0-fork.1").replace("{1}", version ?? ""),
+									t("staleBanner").replace("{0}", "1.89.1-fork.1").replace("{1}", version ?? ""),
 									" ",
 									hostCaps.selfReload || restartEnabled && restartReachable && debuggerLatch === null ? null : t(hostCaps.desktop ? "staleDesktopHint" : "staleManualHint"),
 									reloadingSelf === "failed" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [" ", reloadError !== "" ? reloadError : t(hostCaps.desktop ? "staleDesktopHint" : "staleManualHint")] })

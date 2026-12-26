@@ -124,3 +124,9 @@ export declare function readResponseBytesLimited(response: Response, maxBytes: n
  *   cause carried no code. Unchanged when the error has no cause.
  */
 export declare function describeFetchError(error: unknown): string;
+/** Keep the transport code and failed lookup separate from the text shown to users. */
+export declare function fetchErrorDetails(error: unknown): {
+    reason: string;
+    code: string | null;
+    hostname?: string;
+};
