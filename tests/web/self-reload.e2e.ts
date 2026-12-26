@@ -110,17 +110,19 @@ describe.skipIf(!HOST_CAN_SWAP).sequential('web e2e: the market reloads its own 
    * on Windows for several contributors, with no way to see which one it was.
    * So every status assertion below quotes `answer` as its failure message.
    */
-  const reload = async (): Promise<{ res: Response; body: Record<string, unknown>; answer: string }> => {
+  const reload = async () => {
     const res = await post('/dsh-market/reload-self')
+    const content = await res.text()
     let body: Record<string, unknown> = {}
     try {
-      body = await res.json() as Record<string, unknown>
+      body = JSON.parse(content) as Record<string, unknown>
     } catch {
       // No JSON body: the host answered, not the market (its routes were gone).
     }
-    const head = `status=${String(res.status)} outcome=${String(body.outcome)} detail=${String(body.detail ?? body.reason ?? '')}`
+    const allow = res.headers.get('allow')
+    const head = `status=${String(res.status)} allow=${String(allow)} outcome=${String(body.outcome)} detail=${String(body.detail ?? body.reason ?? '')}`
     const answer = res.status < 400 ? head : `${head}\n--- market log (last 12) ---\n${logTail()}`
-    return { res, body, answer }
+    return { res, body, answer, hostMethodFallback: res.status === 405 && content === '' && allow === 'GET, HEAD' }
   }
 
   const routeAnswers = async (path: string): Promise<string | null> => {
@@ -128,8 +130,45 @@ describe.skipIf(!HOST_CAN_SWAP).sequential('web e2e: the market reloads its own 
     return res.status === 200 ? await res.text() : null
   }
 
+  const reloadLandedBuild = async (version: string, path: string) => {
+    const reply = await reload()
+    if (!reply.hostMethodFallback) return reply
+    // The Host can briefly own this URL while its profile watcher has stopped
+    // the old Market and is starting the replacement. Its empty 405 confirms
+    // the first POST never reached the action. Require the exact replacement
+    // to be serving before sending one more POST to verify the live handler.
+    await vi.waitFor(async () => {
+      expect(await routeAnswers(path), reply.answer).toBe(`new-build ${version}`)
+      const action = await scaffold.api('/dsh-market/reload-self')
+      expect(action.status, reply.answer).toBe(405)
+      expect(action.headers.get('allow'), reply.answer).toBe('POST')
+    }, { timeout: 20_000, interval: 500 })
+    return await reload()
+  }
+
   let bootBefore = ''
   let markerBefore = 0
+
+  it('refuses a cross-origin request', async () => {
+    const before = await status()
+    const res = await scaffold.api('/dsh-market/reload-self', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://evil.example' },
+      body: '{}',
+    })
+    expect(res.status).toBe(403)
+    // The Host rejects the foreign origin before it reaches the Market.
+    expect(await res.text()).toBe('forbidden')
+    expect(await status()).toMatchObject({ version: before.version, boot: before.boot })
+  }, 60_000)
+
+  it('answers a GET with 405, like every other action', async () => {
+    const before = await status()
+    const res = await scaffold.api('/dsh-market/reload-self')
+    expect(res.status).toBe(405)
+    expect(res.headers.get('allow')).toBe('POST')
+    expect(await status()).toMatchObject({ version: before.version, boot: before.boot })
+  }, 60_000)
 
   it('serves the old build, and says it can reload itself', async () => {
     const s = await status()
@@ -258,7 +297,7 @@ describe.skipIf(!HOST_CAN_SWAP).sequential('web e2e: the market reloads its own 
     const bootAtStart = (await status()).boot
 
     const version = await landBuild({ newRoute: '/dsh-market/e2e-client-only', keepIdentity: true })
-    const { res, body, answer } = await reload()
+    const { res, body, answer } = await reloadLandedBuild(version, '/dsh-market/e2e-client-only')
     expect(res.status, answer).toBe(200)
     const reply = body as { ok: boolean; outcome: string; to?: string }
     expect(reply.ok).toBe(true)
@@ -315,7 +354,7 @@ describe.skipIf(!HOST_CAN_SWAP).sequential('web e2e: the market reloads its own 
     const bootAtStart = (await status()).boot
 
     const version = await landBuild({ newRoute: '/dsh-market/e2e-live-mount', keepIdentity: true })
-    const { res, body, answer } = await reload()
+    const { res, body, answer } = await reloadLandedBuild(version, '/dsh-market/e2e-live-mount')
     expect(res.status, answer).toBe(200)
     const reply = body as { ok: boolean; outcome: string; to?: string }
     expect(reply.ok).toBe(true)
@@ -345,19 +384,6 @@ describe.skipIf(!HOST_CAN_SWAP).sequential('web e2e: the market reloads its own 
       expect(await pageLoadsIt()).toBe(false)
     }, { timeout: 15_000, interval: 500 })
   }, 600_000)
-
-  it('refuses a cross-origin request', async () => {
-    const res = await scaffold.api('/dsh-market/reload-self', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin: 'https://evil.example' },
-      body: '{}',
-    })
-    expect(res.status).toBe(403)
-  }, 60_000)
-
-  it('answers a GET with 405, like every other action', async () => {
-    expect((await scaffold.api('/dsh-market/reload-self')).status).toBe(405)
-  }, 60_000)
 
   it('also swaps under the Desktop wiring, and stays off the restart path', async () => {
     // The Desktop shell's services as a non-operational fixture (the same one
