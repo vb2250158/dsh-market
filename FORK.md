@@ -1,6 +1,6 @@
 # Maintenance fork
 
-The fork follows [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market) at `cb10afeb` (`1.89.0-beta.2`) and uses its online catalog.
+The fork follows [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market) at `a9d72a6e` (`1.89.0`) and uses its online catalog.
 
 The verification target is Windows source Web with DSH `0.4.0-alpha.2`. The Web test runs the packed plugin in an isolated profile using the source CLI. The package peer range also accepts the previously declared versions.
 
@@ -8,7 +8,7 @@ Git and npm packages include both Host `lib/` and browser `client/client.js`. `p
 
 ## Unreleased
 
-- Market 1.89.0-beta.2-fork.1 saves presets from the presets panel, loads npm catalog archives from registries mounted under a path, and synchronizes installed groups and uninstall logs across a live reload.
+- Market 1.89.0-fork.1 saves presets from the presets panel, loads npm catalog archives from registries mounted under a path, and synchronizes installed groups and uninstall logs across a live reload. The fork uses the built-in sponsor list by default.
 
 - Market 1.89.0-beta.1-fork.2 opens catalog entries from other plugins and uses the same navigation for `/find-plugin` cards. The Market plugin removes its navigation listeners when the client unloads it.
 

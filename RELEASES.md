@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Market 1.89.0-beta.2-fork.1 restores preset saving, reads npm catalogs from registries with a path prefix, and synchronizes installed group membership and uninstall logs after live reload.
-- 1.89.0-beta.2-fork.1 恢复保存预设的入口，支持从带路径前缀的 npm 镜像读取目录，并在热重载后同步分组成员和卸载日志。
+- Market 1.89.0-fork.1 restores preset saving, reads npm catalogs from registries with a path prefix, and synchronizes installed group membership and uninstall logs after live reload.
+- 1.89.0-fork.1 恢复保存预设的入口，支持从带路径前缀的 npm 镜像读取目录，并在热重载后同步分组成员和卸载日志。
 
 - Market 1.89.0-beta.1-fork.2 lets other plugins open a catalog entry in Market and uses the same navigation for `/find-plugin` cards.
 - 1.89.0-beta.1-fork.2 允许其他插件打开市场的目录条目，`/find-plugin` 卡片也使用同一个跳转入口。
