@@ -34,7 +34,9 @@ export declare function listPresets(profileDir: string): Preset[];
  * validated against the current community bundles so a stale snapshot can
  * never be stored.
  */
-export declare function savePreset(profileDir: string, name: unknown, bundleOrder: unknown, disabled: unknown): PresetResult;
+export declare function savePreset(profileDir: string, name: unknown, bundleOrder: unknown, disabled: unknown,
+/** The host's own installation anchor, when it gave one (#781 review). */
+dshInstallDir?: string | null): PresetResult;
 /** Delete a named preset. */
 export declare function deletePreset(profileDir: string, name: unknown): PresetResult;
 /** The concrete change a preset apply would make — computed BEFORE writing. */

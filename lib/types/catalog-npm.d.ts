@@ -18,8 +18,10 @@
  * to the origin registry — verified against the Tencent mirror, which serves
  * its own host in that field.
  */
-import { absoluteTarballUrl, fileFromTarball, fileFromTarballAsync, tarFileReaderAsync } from './tarball.ts';
-export { absoluteTarballUrl, fileFromTarball, fileFromTarballAsync, tarFileReaderAsync };
+import { TarballTooLargeError, absoluteTarballUrl, fileFromTarball, fileFromTarballAsync, tarFileReaderAsync } from './tarball.ts';
+export { TarballTooLargeError, absoluteTarballUrl, fileFromTarball, fileFromTarballAsync, tarFileReaderAsync };
+/** Override the unpacked catalog tarball ceiling in tests without allocating 256 MiB. */
+export declare function setCatalogTarballMaxBytesForTests(maxBytes: number | null): void;
 /**
  * The catalog carried by a published package, and the version it came from.
  *
@@ -30,13 +32,13 @@ export { absoluteTarballUrl, fileFromTarball, fileFromTarballAsync, tarFileReade
  * @param registry - registry base, no trailing slash.
  * @param pkg - package name.
  * @param known - a version already held, to skip re-downloading.
+ * @param file - archive entry to extract, defaulting to `package/plugins.json`.
+ * @param maxDecompressedBytes - unpacked size limit, defaulting to the JSON catalog limit.
  * @returns the parsed JSON and its version, or `{ version, data: null }` when
  *   the published version is the one already held.
  * @throws when the package, the tarball or the file inside it cannot be read.
  */
-export declare function catalogFromPackage(registry: string, pkg: string, known?: string,
-/** The entry to extract; the catalog package carries `plugins.json`, companions theirs. */
-file?: string): Promise<{
+export declare function catalogFromPackage(registry: string, pkg: string, known?: string, file?: string, maxDecompressedBytes?: number): Promise<{
     version: string;
     data: unknown | null;
 }>;

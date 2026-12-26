@@ -33,7 +33,7 @@ import { gzipSync } from 'node:zlib'
 import { makeTar } from '../scripts/offline-pack.mjs'
 import * as netApi from '../src/net.ts'
 import { DiscoveryManifestIndex } from '../src/discovery-compatibility.ts'
-import type { PluginCommandRuntime } from '../src/dsh-cli.ts'
+import { cancelActive, provisionPnpm, runDshPlugin, type PluginCommandRuntime } from '../src/dsh-cli.ts'
 import { canCreateSymlink } from './symlink-support.ts'
 
 type RouteHandler = (request: IncomingMessage, response: ServerResponse) => void | Promise<void>
@@ -66,7 +66,13 @@ function mount(commandRuntime?: PluginCommandRuntime, config: Partial<MarketConf
   // whatever machine runs the suite. Two tests here put a DIRECTORY at that
   // path on purpose (an unreadable state file), and the probe's write landed
   // in the middle of them — an EEXIST nobody could reproduce locally (#1144).
-  mountMarketRoutes(host, { profile: 'web', region: 'global', ...config }, commandRuntime)
+  // Status and policy tests do not depend on the test machine launching pnpm.
+  mountMarketRoutes(host, { profile: 'web', region: 'global', ...config }, commandRuntime ?? {
+    runPlugin: runDshPlugin,
+    probePnpm: async () => true,
+    provisionPnpm,
+    cancelActive,
+  })
   return { host, routes }
 }
 
