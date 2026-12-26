@@ -27,8 +27,6 @@ on:
 # ephemeral checkout and docs/ ships as a Pages artifact.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # docs/ is a pure function of the catalog and main's tip, so an older run can
 # only produce staler output — supersede it rather than queueing it.
@@ -39,9 +37,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -102,5 +97,18 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: docs
+
+  # Forks build and upload the artifact for review. Only the official site deploys it.
+  deploy:
+    if: github.repository == 'dsh-market/dsh-market'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
