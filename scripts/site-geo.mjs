@@ -7,7 +7,7 @@
 
 export const HOST_COMPAT_MATRIX = [
   {
-    line: '0.4.0-alpha.1 (alpha)',
+    line: '0.4.0-alpha.2 (alpha)',
     status: { en: 'Tested (Ubuntu CI + live host)', zh: '已实测通过（CI + 真实宿主）' },
     pluginsTab: { en: 'Yes (plugins.tab + sidebar)', zh: '支持（插件页签 + 侧边栏）' },
     inPlace: { en: 'Yes (Desktop updateBundle)', zh: '支持（桌面端原地更新）' },
