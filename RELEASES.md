@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Market 1.89.2-fork.1 restores saved plugin switches and checks load order in the preview. Batch updates pause if another plugin is missing. GitHub update notes follow the target commit while the list shows its version. Favorites distinguish local compatibility from the catalog version. Wide dialogs use their intended width.
+- 1.89.2-fork.1 恢复预设中保存的插件开关，在预览时检查加载顺序。其他插件缺失时，批量更新会暂停。GitHub 更新显示目标版本，更新说明按目标提交获取。收藏页分别显示本地兼容性和目录版本，宽弹窗恢复预期宽度。
+
 - Market 1.89.1-fork.2 adds DSH Settings 0.4.1-alpha.1, Cordis 4.3.1-alpha.1 and Schemastery 3.21.1-alpha.1 to the existing peer ranges.
 - 1.89.1-fork.2 保留原有依赖范围，新增 DSH Settings 0.4.1-alpha.1、Cordis 4.3.1-alpha.1 和 Schemastery 3.21.1-alpha.1。
 

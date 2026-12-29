@@ -19,7 +19,18 @@ export interface UpdateStatus {
     kind: 'github' | 'npm' | 'linked' | 'generation';
     version: string | null;
     current: string | null;
+    /**
+     * The offered release. For a GitHub install whose repository `package.json`
+     * is readable and comparable this is that version (#1512); the commit
+     * stays in `current`, and in `unreleasedCommit` when the version did not move.
+     */
     latest: string | null;
+    /**
+     * For a GitHub install whose `latest` is the repository's package.json
+     * version (#1512), the remote commit that version was read from. Update
+     * notes use this commit, not the displayed version, to bound the range.
+     */
+    latestCommit?: string;
     /**
      * A NEWER version exists. Forwards only, always — every caller reads it
      * as "there is an upgrade" and labels a button accordingly.
