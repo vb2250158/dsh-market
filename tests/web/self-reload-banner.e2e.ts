@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { hostCanSwap, landBuild } from './market-build.ts'
-import { dshAvailable, launchMarketScaffold, openMarketPage, openMarketUi, waitMarketCatalog, watchConsole } from './scaffold.ts'
+import { dshAvailable, enableMarketSettings, launchMarketScaffold, openMarketPage, openMarketSettings, watchConsole } from './scaffold.ts'
 import type { WebScaffold } from './scaffold.ts'
 
 const SHOTS = join(tmpdir(), 'self-reload-shots')
@@ -26,6 +26,7 @@ describe.skipIf(!dshAvailable() || !hostCanSwap()).sequential('web e2e: activati
   beforeEach(async () => {
     mkdirSync(SHOTS, { recursive: true })
     scaffold = await launchMarketScaffold()
+    await enableMarketSettings(scaffold)
     browser = await chromium.launch()
     // A first visit can make the host recompose the profile for the market's
     // default settings, and a recompose replaces a market whose
@@ -51,9 +52,20 @@ describe.skipIf(!dshAvailable() || !hostCanSwap()).sequential('web e2e: activati
     }
   }
 
+  // The host can keep another panel mounted behind Settings. Search and
+  // activation must refer to the same visible instance across the update.
+  function market(page: Page) {
+    return page.locator('[data-shortcut-modal="settings"] [data-dsh-market-root]:visible')
+  }
+
   async function enterMarket(page: Page): Promise<void> {
-    await openMarketUi(page)
-    await waitMarketCatalog(page, { cards: false })
+    await openMarketSettings(page)
+    const root = market(page)
+    const search = root.getByPlaceholder(/搜索插件|Search plugins/)
+    const failure = root.getByText(/插件目录加载失败|The plugin catalog failed to load/)
+    await search.or(failure).waitFor({ state: 'visible', timeout: 60_000 })
+    expect(await failure.isVisible(), 'the Settings catalog failed to load').toBe(false)
+    expect(await search.isVisible()).toBe(true)
   }
 
   const status = async (): Promise<{ version: string; selfReload: boolean }> => (await scaffold.api('/dsh-market/status')).json() as Promise<{ version: string; selfReload: boolean }>
@@ -81,7 +93,7 @@ describe.skipIf(!dshAvailable() || !hostCanSwap()).sequential('web e2e: activati
     for (const [locale, label, message, file] of cases) {
       const page = await openMarket(locale)
       try {
-        const banner = page.locator('[data-dshm-stale-server]')
+        const banner = market(page).locator('[data-dshm-stale-server]')
         const defer = banner.getByRole('button', { name: label, exact: true })
         await defer.waitFor({ timeout: 30_000 })
         await banner.scrollIntoViewIfNeeded()
@@ -115,7 +127,7 @@ describe.skipIf(!dshAvailable() || !hostCanSwap()).sequential('web e2e: activati
     const page = await openMarket('en-US')
     const errors = watchConsole(page)
     try {
-      const banner = page.locator('[data-dshm-stale-server]')
+      const banner = market(page).locator('[data-dshm-stale-server]')
       await banner.waitFor({ timeout: 30_000 })
       const activity = watchActivation(page)
       await banner.getByRole('button', { name: 'Apply now' }).click()
