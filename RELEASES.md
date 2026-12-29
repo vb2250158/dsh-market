@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Market 1.89.1-fork.2 adds DSH Settings 0.4.1-alpha.1, Cordis 4.3.1-alpha.1 and Schemastery 3.21.1-alpha.1 to the existing peer ranges.
+- 1.89.1-fork.2 保留原有依赖范围，新增 DSH Settings 0.4.1-alpha.1、Cordis 4.3.1-alpha.1 和 Schemastery 3.21.1-alpha.1。
+
 - Market 1.89.1-fork.1 supports DSH 0.4.0-rc.1, checks for other missing plugins before updating, and suggests checking DNS when multiple catalog hosts fail to resolve.
 - 1.89.1-fork.1 支持 DSH 0.4.0-rc.1，更新前会检查其他插件是否缺失。多个目录地址无法解析时，会提示检查 DNS。
 

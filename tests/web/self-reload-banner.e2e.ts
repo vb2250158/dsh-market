@@ -11,7 +11,7 @@ import { mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { hostCanSwap, landBuild } from './market-build.ts'
 import { dshAvailable, launchMarketScaffold, openMarketPage, openMarketUi, waitMarketCatalog, watchConsole } from './scaffold.ts'
 import type { WebScaffold } from './scaffold.ts'
@@ -21,9 +21,9 @@ const SHOTS = join(tmpdir(), 'self-reload-shots')
 describe.skipIf(!dshAvailable() || !hostCanSwap()).sequential('web e2e: activation after the market updated itself', () => {
   let scaffold: WebScaffold
   let browser: Browser
-  let newVersion = ''
-
-  beforeAll(async () => {
+  // Each choice starts from the shipped market. A failed defer must never
+  // leave the confirmation case running against its partially updated profile.
+  beforeEach(async () => {
     mkdirSync(SHOTS, { recursive: true })
     scaffold = await launchMarketScaffold()
     browser = await chromium.launch()
@@ -33,16 +33,22 @@ describe.skipIf(!dshAvailable() || !hostCanSwap()).sequential('web e2e: activati
     // is the only thing that differs afterwards.
     await (await openMarket('en-US')).context().close()
     await new Promise(resolve => setTimeout(resolve, 8000))
-    newVersion = await landBuild(scaffold, 1, { newRoute: '/dsh-market/e2e-banner-new' })
   }, 600_000)
-  afterAll(async () => { await browser?.close(); await scaffold?.close() })
+  afterEach(async () => {
+    try { await browser?.close() } finally { await scaffold?.close() }
+  })
 
   async function openMarket(locale: string): Promise<Page> {
     const context = await browser.newContext({ locale, viewport: { width: 1200, height: 800 } })
-    const page = await context.newPage()
-    await openMarketPage(page, scaffold)
-    await enterMarket(page)
-    return page
+    try {
+      const page = await context.newPage()
+      await openMarketPage(page, scaffold)
+      await enterMarket(page)
+      return page
+    } catch (error) {
+      await context.close()
+      throw error
+    }
   }
 
   async function enterMarket(page: Page): Promise<void> {
@@ -65,7 +71,9 @@ describe.skipIf(!dshAvailable() || !hostCanSwap()).sequential('web e2e: activati
   it('can wait in Chinese and English without interrupting the page, then activates on a normal restart (#1321)', async () => {
     expect((await status()).selfReload).toBe(true)
     const running = (await status()).version
+    const newVersion = await landBuild(scaffold, 1, { newRoute: '/dsh-market/e2e-banner-new' })
     expect(running).not.toBe(newVersion)
+    expect((await status()).version).toBe(running)
     const cases = [
       ['zh-CN', '重启后生效', '将在下次启动 DeepSeek Harness 时生效。', 'banner-zh.png'],
       ['en-US', 'Apply on next restart', 'Will apply on the next DeepSeek Harness restart.', 'banner-en.png'],
@@ -101,10 +109,9 @@ describe.skipIf(!dshAvailable() || !hostCanSwap()).sequential('web e2e: activati
   }, 300_000)
 
   it('reloads the page and activates a newer build in place only after confirmation', async () => {
-    // Let the first visit after the restart finish configuring the profile.
-    await new Promise(resolve => setTimeout(resolve, 8000))
     const running = (await status()).version
     const nextVersion = await landBuild(scaffold, 2, { newRoute: '/dsh-market/e2e-banner-confirmed' })
+    expect((await status()).version).toBe(running)
     const page = await openMarket('en-US')
     const errors = watchConsole(page)
     try {
@@ -116,9 +123,7 @@ describe.skipIf(!dshAvailable() || !hostCanSwap()).sequential('web e2e: activati
       await confirm.waitFor()
       expect((await status()).version).toBe(running)
       expect(activity).toEqual({ posts: [], navigations: 0 })
-      const reloaded = page.waitForEvent('load', { timeout: 60_000 })
-      await confirm.click()
-      await reloaded
+      await Promise.all([page.waitForEvent('load', { timeout: 60_000 }), confirm.click()])
       expect(activity.posts).toEqual(['/dsh-market/reload-self'])
       expect((await status()).version).toBe(nextVersion)
       await enterMarket(page)

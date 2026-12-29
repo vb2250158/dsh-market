@@ -1,12 +1,14 @@
 # Maintenance fork
 
-The fork follows [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market) at `95e8ce9e` (`1.89.1`) and uses its online catalog.
+The fork follows [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market) at `ced72877` (`1.89.1`) and uses its online catalog.
 
-The verification target is Windows source Web with DSH `0.4.0-rc.1`. The Web test runs the packed plugin in an isolated profile using the source CLI. The package peer range retains DSH `0.4.0-alpha.2` and the other previously declared versions.
+The verification target is Windows source Web with DSH `0.4.1-alpha.1`. The Web test runs the packed plugin in an isolated profile using the source CLI. The package peer range retains DSH `0.4.0-alpha.2` and the other previously declared versions.
 
 Git and npm packages include both Host `lib/` and browser `client/client.js`. `prepare` uses these shipped artifacts when all declared Host and Client exports exist; a source checkout missing an exported artifact runs the existing build. `prepack` uses the same artifact check before package preflight. Developers rebuild changed source explicitly with `npm run build`. The upstream catalog remains authoritative. `DSHM_REGISTRY_URL` can select a dedicated test catalog for isolated acceptance; it replaces the upstream catalog and is not set by this fork.
 
 ## Unreleased
+
+- Market 1.89.1-fork.2 adds DSH Settings 0.4.1-alpha.1, Cordis 4.3.1-alpha.1 and Schemastery 3.21.1-alpha.1 to the existing peer ranges.
 
 - Market 1.89.1-fork.1 targets DSH 0.4.0-rc.1 on Windows source Web. Updates report other missing plugins before changing the profile. If several catalog hosts fail to resolve, the catalog suggests checking DNS.
 
