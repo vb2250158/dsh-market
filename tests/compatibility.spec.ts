@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { satisfiesRange } from '../src/check.ts'
+import { INBOX_BUNDLES as ORDER_INBOX_BUNDLES } from '../src/order.ts'
+import { INBOX_BUNDLES as PROFILE_INBOX_BUNDLES } from '../src/profile.ts'
 import {
   classifyPeer,
   crossesImplicitCeiling,
@@ -190,5 +192,21 @@ describe('maintained manifest host compatibility', () => {
     expect(satisfiesRange('4.3.1-alpha.1', manifest.peerDependencies?.['@deepseek-ai/cordis'] ?? '')).toBe(true)
     expect(satisfiesRange('3.21.0', manifest.peerDependencies?.['@deepseek-ai/schemastery'] ?? '')).toBe(true)
     expect(satisfiesRange('3.21.1-alpha.1', manifest.peerDependencies?.['@deepseek-ai/schemastery'] ?? '')).toBe(true)
+  })
+
+  it('recognizes the same built-in template bundles in profile and load-order checks', () => {
+    expect([...PROFILE_INBOX_BUNDLES].sort()).toEqual([...ORDER_INBOX_BUNDLES].sort())
+    for (const bundle of [
+      '@deepseek-ai/dsh-base',
+      '@deepseek-ai/dsh-web-app',
+      '@deepseek-ai/dsh-headless',
+      '@deepseek-ai/dsh-acp-app',
+      '@deepseek-ai/dsh-sdk-app',
+      '@deepseek-ai/dsh-sdk-preset',
+      '@deepseek-ai/dsh-sdk-minimal',
+      '@deepseek-ai/dsh-cua-mcp',
+    ]) {
+      expect(PROFILE_INBOX_BUNDLES.has(bundle), bundle).toBe(true)
+    }
   })
 })
