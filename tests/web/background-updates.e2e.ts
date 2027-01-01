@@ -189,6 +189,8 @@ describe.skipIf(!HAS_DSH).sequential('web e2e: background update notifications',
     // runs there; do not misreport a missing sidebar surface as a UI pass.
     if (!hasPluginsEntry) context.skip('This host predates the native Plugins sidebar entry')
     await page.locator(DOT).waitFor({ state: 'visible', timeout: 65_000 })
+    // The fixture disables startup dialogs. Wait for the restarted host's session list.
+    await waitForHostView(page)
     expect(await page.locator(INDICATOR).count()).toBe(1)
     expect(await plugins().innerText()).toBe(initialPluginsText)
     expect(Number(await page.locator(DOT).getAttribute('data-update-count'))).toBeGreaterThan(0)

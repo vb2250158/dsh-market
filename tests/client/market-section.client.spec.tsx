@@ -507,6 +507,62 @@ describe('Update all with a missing plugin (#1523)', () => {
   })
 })
 
+describe('Update all with a lost non-final reply (#1532)', () => {
+  async function runLostReplyBatch(loseFor: (name: string) => 'throw' | '502' | null) {
+    vi.useFakeTimers()
+    try {
+      const names = ['dsh-a', 'dsh-b', 'dsh-c']
+      const done = new Set<string>()
+      const installed = () => Object.fromEntries(names.map(n => [n, done.has(n) ? '1.2.0' : '1.0.0']))
+      localStorage.setItem('dshm-queue-v1', JSON.stringify([
+        { kind: 'install', name: 'dsh-notify', url: 'https://github.com/bob/dsh-notify' },
+      ]))
+      let installs = 0
+      const base = stubFetch({
+        '/dsh-market/status': () => ({ active: false, busy: !done.size, pnpm: true, boot: 'boot-1', installed: installed() }),
+        '/dsh-market/installed': () => ({ profile: 'web', installed: installed(), live: [] }),
+        '/dsh-market/updates': () => ({ updates: Object.fromEntries(names.map(n => [n, {
+          kind: 'npm', current: installed()[n], latest: '1.2.0', updateAvailable: !done.has(n),
+        }])) }),
+        '/dsh-market/install': { ok: true, hot: false },
+      })
+      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+        if (String(url).split('?')[0] === '/dsh-market/update' && init?.method === 'POST') {
+          const { name } = JSON.parse(String(init.body)) as { name: string }
+          done.add(name)
+          const fault = loseFor(name)
+          if (fault === 'throw') throw new TypeError('connection closed')
+          if (fault === '502') return new Response('<html>Bad Gateway</html>', { status: 502 })
+          return Response.json({ ok: true, changed: [name] })
+        }
+        if (String(url).split('?')[0] === '/dsh-market/install' && init?.method === 'POST') installs += 1
+        return base(url, init)
+      })
+      render(<MarketSection {...props()} preferredSubsectionId="installed" />)
+      const button = await vi.waitFor(() => screen.getByRole('button', { name: en.updateAll + ' (3)' }))
+      fireEvent.click(button)
+      for (let i = 0; i < 6; i++) await act(async () => { await vi.advanceTimersByTimeAsync(2100) })
+      expect(installs).toBe(1)
+      expect(sessionStorage.getItem('dshm-updating')).toBeNull()
+      // Open Tasks and verify no stale "In progress" update row remains.
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(en.opTitle) }))
+      expect(screen.queryByText(en.opRunning)).toBeNull()
+    } finally { vi.useRealTimers() }
+  }
+
+  it('retires the first lost update after the batch and lets the next install run', async () => {
+    await runLostReplyBatch(name => name === 'dsh-a' ? 'throw' : null)
+  })
+
+  it('retires a middle non-JSON 502 update after the batch and lets the next install run', async () => {
+    await runLostReplyBatch(name => name === 'dsh-b' ? '502' : null)
+  })
+
+  it('retires multiple lost updates in one batch without stranding the queue', async () => {
+    await runLostReplyBatch(name => name === 'dsh-a' || name === 'dsh-b' ? 'throw' : null)
+  })
+})
+
 describe('an update that drops rows it never targeted (#1384)', () => {
   it('names the plugins that lost their start-up row instead of reporting a plain success', async () => {
     // The host's in-place update rewrote dsh.profile.bundles and left 17
@@ -7816,6 +7872,29 @@ describe('#60 groups view', () => {
     expect(within(row).queryByText(en.groupStateInert)).toBeNull()
   })
 
+  it('labels a dsh-free-search extension as loaded there, not as inactive (#1526)', async () => {
+    stubFetch({
+      '/dsh-market/installed': {
+        profile: 'web', installed: { 'dsh-free-search-engine-kimi': '0.1.0' }, live: [], disabled: [],
+        groups: {}, groupOrder: [],
+        activation: {
+          'dsh-free-search-engine-kimi': {
+            state: 'inert', library: true, extensionOf: 'dsh-free-search',
+            reasons: ['loaded by dsh-free-search'], bundle: false, hot: false,
+          },
+        },
+      },
+    })
+    render(<MarketSection {...props()} />)
+    fireEvent.click(screen.getByRole('button', { name: /Installed/ }))
+    fireEvent.click(screen.getByRole('button', { name: en.tabGroups }))
+
+    const row = (await screen.findByText('dsh-free-search-engine-kimi')).closest('[class*="ungroupedRow"]') as HTMLElement
+    expect(within(row).getByText(en.stateFreeSearchExtension)).toBeTruthy()
+    expect(within(row).queryByText(en.groupStateInert)).toBeNull()
+    expect(within(row).queryByText(en.stateInert)).toBeNull()
+  })
+
   it('keeps a plugin\'s description beside its name once it is in a group (#1006)', async () => {
     // Moving a plugin into a group used to drop everything but its name; it
     // came back only when the plugin was taken out again. The user's own note
@@ -9240,6 +9319,52 @@ describe('local-dev restore', () => {
       expect.soft(panel?.textContent, 'the update already settled on the host').not.toContain(en.opRunning)
       await vi.advanceTimersByTimeAsync(2200)
       expect.soft(nextInstalls, 'a dead update task must not block the queue').toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each(['dsh-a', 'dsh-c'])('retires a lost update (%s) after the batch and lets the next install run (#1532)', async lost => {
+    vi.useFakeTimers()
+    try {
+      const names = ['dsh-a', 'dsh-b', 'dsh-c']
+      const done = new Set<string>()
+      const installed = () => Object.fromEntries(names.map(n => [n, done.has(n) ? '1.2.0' : '1.0.0']))
+      localStorage.setItem('dshm-queue-v1', JSON.stringify([
+        { kind: 'install', name: 'dsh-notify', url: 'https://github.com/bob/dsh-notify' },
+      ]))
+      const asked: string[] = []
+      let installs = 0
+      const base = stubFetch({
+        '/dsh-market/status': () => ({ active: false, busy: !done.size, pnpm: true, boot: 'boot-1', installed: installed() }),
+        '/dsh-market/installed': () => ({ profile: 'web', installed: installed(), live: [] }),
+        '/dsh-market/updates': () => ({ updates: Object.fromEntries(names.map(n => [n, {
+          kind: 'npm', current: installed()[n], latest: '1.2.0', updateAvailable: !done.has(n),
+        }])) }),
+        '/dsh-market/install': { ok: true, hot: false },
+      })
+      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+        if (String(url).split('?')[0] === '/dsh-market/update' && init?.method === 'POST') {
+          const { name } = JSON.parse(String(init.body))
+          asked.push(name)
+          done.add(name)
+          // The host applied the update; only the reply is lost for the picked item.
+          if (name === lost) throw new TypeError('connection closed')
+          return Response.json({ ok: true, changed: [name] })
+        }
+        if (String(url).split('?')[0] === '/dsh-market/install' && init?.method === 'POST') installs++
+        return base(url, init)
+      })
+      render(<MarketSection {...props()} preferredSubsectionId="installed" />)
+      const button = await vi.waitFor(() => screen.getByRole('button', { name: `${en.updateAll} (3)` }))
+      fireEvent.click(button)
+      for (let i = 0; i < 6; i++) await act(async () => { await vi.advanceTimersByTimeAsync(2100) })
+      // The lost reply is retired by the idle poll, never re-sent, and the
+      // rest of the batch plus the queued install continue after it.
+      expect(asked.filter(name => name === 'dsh-a')).toHaveLength(1)
+      expect(asked).toContain('dsh-b')
+      expect(asked).toContain('dsh-c')
+      expect(installs).toBe(1)
     } finally {
       vi.useRealTimers()
     }

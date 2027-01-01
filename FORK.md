@@ -1,12 +1,14 @@
 # Maintenance fork
 
-The fork follows [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market) at `0cb0d73d` (`1.89.3`) and uses its online catalog.
+The fork follows [dsh-market/dsh-market](https://github.com/dsh-market/dsh-market) at `a5195371` (`1.89.4`) and uses its online catalog.
 
 The verification target is Windows source Web with DSH `0.4.1-alpha.1`. The Web test runs the packed plugin in an isolated profile using the source CLI. The package peer range retains DSH `0.4.0-alpha.2` and the other previously declared versions.
 
 Git and npm packages include both Host `lib/` and browser `client/client.js`. `prepare` uses these shipped artifacts when all declared Host and Client exports exist; a source checkout missing an exported artifact runs the existing build. `prepack` uses the same artifact check before package preflight. Developers rebuild changed source explicitly with `npm run build`. The upstream catalog remains authoritative. `DSHM_REGISTRY_URL` can select a dedicated test catalog for isolated acceptance; it replaces the upstream catalog and is not set by this fork.
 
 ## Unreleased
+
+- Market 1.89.4-fork.1 protects saved preferences and presets when files cannot be read. Retrying a restore keeps plugins installed since the backup. If an update loses its reply, the batch waits for the host to finish before continuing. The market uses the running version of bundled plugins, labels dsh-free-search extensions, and restores spacing inside install cards.
 
 - Market 1.89.3-fork.1 recognizes the SDK preset, minimal SDK and CUA MCP templates as built-in bundles when reading profiles and checking load order. It updates the HuaLongAI artwork for light and dark themes.
 

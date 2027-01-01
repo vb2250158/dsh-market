@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Market 1.89.4-fork.1 protects saved preferences and presets when files cannot be read. Retrying a restore keeps plugins installed since the backup. If an update loses its reply, the batch waits for the host to finish before continuing. The market uses the running version of bundled plugins, labels dsh-free-search extensions, and restores spacing inside install cards.
+- 1.89.4-fork.1 在文件无法读取时保留已有偏好和预设。恢复备份时，重试会保留备份后安装的插件。批量更新遇到响应丢失时，会等宿主处理完再继续。市场按宿主实际加载的版本显示内置插件，标明 dsh-free-search 扩展，并恢复安装卡片的内边距。
+
 - Market 1.89.3-fork.1 treats the SDK preset, minimal SDK and CUA MCP templates as built-in bundles when listing installed plugins and checking load order. It updates the HuaLongAI artwork for light and dark themes. No settings changes are required.
 - 1.89.3-fork.1 将 SDK 预设、精简 SDK 和 CUA MCP 模板识别为内置组件。已安装插件列表和加载顺序检查使用相同规则。更新了华龙算力的浅色与深色图标，无需修改设置。
 

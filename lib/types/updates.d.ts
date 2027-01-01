@@ -339,4 +339,12 @@ options?: {
     hostBundledSelf?: {
         runningVersion: string;
     };
+    /**
+     * Bundles supplied by the host installation itself (`availability:
+     * 'installation'`, #1539), mapped to the version the host reports. They
+     * outrank stale profile copies and are never offered as updates.
+     */
+    hostProvidedBundles?: ReadonlyMap<string, {
+        version: string | null;
+    }>;
 }): Promise<Record<string, UpdateStatus>>;
